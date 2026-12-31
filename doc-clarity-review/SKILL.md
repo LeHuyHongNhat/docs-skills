@@ -68,23 +68,24 @@ For a review report, read `references/presentation-and-charts.md` and consider:
 - **Auditing a report against its evidence** (an experiment report, an agent-written summary, a benchmark write-up delivered with code or logs): follow `references/agent-assisted-research.md` §6. For each number find the run-log record behind it (recompute with `scripts/stats_check.py runs` when a log is provided); check that each cited work exists and was the source of the claim; read the code for model selection on the test split, merged splits and unequal treatment of the arms; compare the reported seed or run with all recorded ones (cherry-picking). Report each finding with location, the evidence checked and severity; where a part is clean, say what was checked.
 - User asks for an artifact / web page → render `--to html`.
 
-### Export formats (revised document) & visual check
+### Export & visual check
 
-Markdown is the source. When the user needs PDF/DOCX/XLSX/HTML (to send to an approver/client, to print, "a Word file", "Excel for filtering"), or says the document will be shared, read `references/visual-style.md` and then render:
+Markdown is the source. If the user names no format, deliver only the `.md` and say in one line that PDF/DOCX/XLSX/HTML export is available. When they name a format, will read on a phone, or will share the document (approver, client, printing), read `references/visual-style.md` first: it says which format fits, when to use `--page mobile`, and what to look for in the page images. Then:
 ```bash
 python <skill-dir>/scripts/render_doc.py <file.md> --to pdf,docx,xlsx --out-dir <output dir> --qa
 ```
-User says they will read it on a phone/mobile → add `--page mobile` (narrow page, tables become cards); if a print version is also needed, render an additional A4 version. Check the warnings and the page images in `qa.preview_pages` (at least the first page, the page with the largest table, the page with a diagram); fix the `.md` and re-render if a table overflows, a diagram does not show, or diacritics are broken. Do not say a format was "exported" if the script reports it skipped it. User does not mention a format → deliver only the `.md` and mention in one line that PDF/DOCX/XLSX export is available.
+Read the warnings, look at the images in `qa.preview_pages`, fix the `.md` and render again until both are clean. Say a format was exported only if the script produced it.
+
+### When there is little to fix
 
 If the document is already good: say plainly that it is good and list the few findings that are genuinely worth fixing. Do not create findings to pad the count — fake findings make the user lose trust in the whole report.
 
 ## Resources
 
-- `references/review-rubric.md` — error code taxonomy, severity definitions, report format, example.
-- `references/writing-standards.md` — shared wording standards.
-- `scripts/render_doc.py` + `assets/` + `references/visual-style.md` — export the revised document to PDF/DOCX and the findings table to XLSX.
-- `references/presentation-and-charts.md` + `scripts/charts.py` — when to chart, chart chooser, takeaway titles, comparison layouts (KPI tiles, side-by-side, ✓ ✗ ◐ tables), validated colour palette.
-- `references/research-rigor.md` + `scripts/stats_check.py` — rules and statistics for claims made from data (CIs, paired tests, seeds, Sharpe, overclaim flags).
-- `references/reader-test.md` — optional final check for documents read by people outside the conversation: a reader with only the document answers 5–8 questions; fix what they get wrong.
-- `references/agent-assisted-research.md` — when the document reports work an agent helped produce: what evidence must exist (plan, run log, checked citations), failure modes to look for, responsibility and disclosure.
-- `scripts/lint_doc.py` — surface linter (`--format json` for further processing; `--terms` to pass project-specific synonym groups).
+Read a file when the step above calls for it, not in advance.
+
+- Review: `references/review-rubric.md`, `references/writing-standards.md`; `scripts/lint_doc.py` (`--terms` passes project-specific synonym groups).
+- Numbers and charts: `references/presentation-and-charts.md` with `scripts/charts.py`; `references/research-rigor.md` with `scripts/stats_check.py`.
+- Export: `references/visual-style.md` with `scripts/render_doc.py` and `assets/`.
+- Readers outside the conversation: `references/reader-test.md`.
+- Documents that report work an agent helped produce: `references/agent-assisted-research.md` (which evidence must exist, failure modes, disclosure).

@@ -11,6 +11,10 @@ Checks:
    within the 1024-character limit, body under 500 lines.
 3. Relative links in SKILL.md resolve to files in the skill.
 4. Eval cases: prompt.md, case.yaml and at least one grader exist.
+5. Paths written in backticks or commands (`references/x.md`, <skill-dir>/scripts/x.py) exist in the skill,
+   and every reference file is reachable from SKILL.md.
+6. No `python scripts/…`: the agent runs from the user's project, where that path does not exist.
+7. SKILL.md stays under a word budget: it is loaded in full every time the skill triggers.
 """
 from __future__ import annotations
 
@@ -25,6 +29,10 @@ NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 LINK_RE = re.compile(r"\]\(((?:references|scripts|assets)/[^)#\s]+)")
 MAX_DESCRIPTION = 1024
 MAX_BODY_LINES = 500
+MAX_BODY_WORDS = 2600
+PATH_RE = re.compile(r"(?<![\w/.-])(?:<skill-dir>/)?((?:references|scripts|assets)/[\w.-]+\.[a-z]+)")
+REF_NAME_RE = re.compile(r"[\w-]+\.md")
+RELATIVE_CMD_RE = re.compile(r"python3? scripts/")
 
 
 def skills() -> list[Path]:
@@ -77,6 +85,28 @@ def check_skill_md(skill: Path) -> list[str]:
     return errors
 
 
+def check_paths(skill: Path) -> list[str]:
+    errors: list[str] = []
+    body = (skill / "SKILL.md").read_text(encoding="utf-8")
+    for target in sorted(set(PATH_RE.findall(body))):
+        if not (skill / target).exists():
+            errors.append(f"{skill.name}/SKILL.md: path '{target}' does not exist")
+    refs = {p.name: p.read_text(encoding="utf-8") for p in (skill / "references").glob("*.md")}
+    reached, queue = set(), [body]
+    while queue:
+        for name in set(REF_NAME_RE.findall(queue.pop())) & refs.keys() - reached:
+            reached.add(name)
+            queue.append(refs[name])
+    errors += [f"{skill.name}/references/{n}: not reachable from SKILL.md" for n in sorted(refs.keys() - reached)]
+    for md in [skill / "SKILL.md", *(skill / "references").glob("*.md"), *(skill / "assets").glob("*.md")]:
+        if RELATIVE_CMD_RE.search(md.read_text(encoding="utf-8")):
+            errors.append(f"{md.relative_to(ROOT)}: `python scripts/…` fails outside the skill folder; write <skill-dir>/scripts/…")
+    words = len(body.split())
+    if words > MAX_BODY_WORDS:
+        errors.append(f"{skill.name}/SKILL.md: {words} words (budget {MAX_BODY_WORDS}); move detail to references/")
+    return errors
+
+
 def check_evals(skill: Path) -> list[str]:
     errors: list[str] = []
     for case in sorted(p for p in (skill / "evals").glob("*") if p.is_dir()):
@@ -95,7 +125,7 @@ def main() -> int:
     if not found:
         errors.append("no skills found")
     for skill in found:
-        errors += check_drift(skill) + check_skill_md(skill) + check_evals(skill)
+        errors += check_drift(skill) + check_skill_md(skill) + check_paths(skill) + check_evals(skill)
     for e in errors:
         print(f"FAIL {e}")
     print(f"{len(found)} skills checked, {len(errors)} problem(s)")

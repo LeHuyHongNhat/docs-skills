@@ -146,3 +146,42 @@ def test_interval_chart_marks_intervals_that_include_the_reference() -> None:
         charts.parse_spec("type: interval\ncategories: [A]\nvalues: [5]\nlow: [6]\nhigh: [7]\n")
     with pytest.raises(charts.ChartError, match="one bound per category"):
         charts.parse_spec("type: interval\ncategories: [A, B]\nvalues: [5, 6]\nlow: [1]\nhigh: [7, 8]\n")
+
+
+# ---------------------------------------------------------------- counts out of N, legend entries
+COUNTS = """type: {t}
+title: 38 of the questions answered with heading chunking
+subtitle: Correct answers out of 50 questions
+categories: [Heading, Fixed]
+values: [38, 31]
+source: test
+{extra}"""
+
+
+def test_total_extends_the_axis_to_n() -> None:
+    for t in ("bar", "hbar"):
+        s = charts.parse_spec(COUNTS.format(t=t, extra="total: 50"))
+        svg = charts.render_svg(s)
+        assert ">50</text>" in svg and "38/50" in svg and not s.warnings
+    with pytest.raises(charts.ChartError):
+        charts.parse_spec(COUNTS.format(t="hbar", extra="total: 30"))
+
+
+def test_counts_without_total_are_flagged_but_other_units_are_not() -> None:
+    assert any("total: 50" in w for w in charts.parse_spec(COUNTS.format(t="hbar", extra="")).warnings)
+    minutes = "type: hbar\ntitle: Index time\nsubtitle: Minutes, one run\ncategories: [A, B]\nvalues: [6, 26]\nsource: log, n = 50\n"
+    assert charts.parse_spec(minutes).warnings == []
+
+
+def test_axis_labels_an_explicit_maximum() -> None:
+    s = charts.parse_spec("type: hbar\ntitle: t\ncategories: [A]\nvalues: [40]\nmax: 171\nsource: s\n")
+    ticks = charts._axis_ticks(0, 171, s)
+    assert ticks[0] == 0 and ticks[-1] == 171
+
+
+def test_interval_legend_lists_only_marks_that_occur() -> None:
+    spec = "type: interval\ntitle: t\ncategories: [A, B]\nvalues: [14, {v}]\nlow: [-4, {lo}]\nhigh: [31, {hi}]\nsource: s\n"
+    only_hollow = charts.render_svg(charts.parse_spec(spec.format(v=2, lo=-15, hi=19)))
+    assert "includes the reference" in only_hollow and "excludes the reference" not in only_hollow
+    both = charts.render_svg(charts.parse_spec(spec.format(v=20, lo=5, hi=35)))
+    assert "includes the reference" in both and "excludes the reference" in both

@@ -3,7 +3,7 @@
 
 Usage:
     python lint_doc.py <file.md> [--format md|json] [--fail-on high|medium|never]
-                       [--terms terms.json] [--disable R04,R07]
+                       [--terms terms.json] [--disable R04,R07] [--max-words 2500]
 
 Design notes:
 - Regex + dictionaries only, no LLM call: runs anywhere, deterministic, cheap. The price is
@@ -317,6 +317,35 @@ def lint_text(
     return findings
 
 
+def section_words(raw: str) -> list[tuple[str, int]]:
+    """Words per H2 section (tables included, code and chart blocks excluded): shows where to cut."""
+    out: list[tuple[str, int]] = [("(before the first section)", 0)]
+    fence = False
+    for line in raw.splitlines():
+        if re.match(r"^\s*(```|~~~)", line):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        m = re.match(r"^##\s+(.+)", line)
+        if m:
+            out.append((m.group(1).strip(), 0))
+        name, n = out[-1]
+        out[-1] = (name, n + len(re.findall(r"\w[\w'’.,/-]*", line)))
+    return [x for x in out if x[1]]
+
+
+def length_finding(raw: str, max_words: int) -> Finding | None:
+    parts = section_words(raw)
+    total = sum(n for _, n in parts)
+    if total <= max_words:
+        return None
+    top = "; ".join(f"{name} {n}" for name, n in sorted(parts, key=lambda x: -x[1])[:3])
+    return Finding(0, 0, "LEN", "medium", f"{total} words", f"Over the {max_words}-word target by {total - max_words}. "
+                   f"Longest sections: {top}.",
+                   "Cut repeated explanations, duplicate ACs and long proposals first; keep every rule, threshold and open question.")
+
+
 def summarize(findings: list[Finding]) -> dict[str, int]:
     c = Counter(f.severity for f in findings)
     return {s: c.get(s, 0) for s in ("high", "medium", "low", "info")}
@@ -342,12 +371,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fail-on", choices=["high", "medium", "never"], default="never")
     ap.add_argument("--terms", help="JSON: list of synonym groups, e.g. [[\"user\",\"customer\"]]")
     ap.add_argument("--disable", default="", help="Comma-separated rules to disable, e.g. R07,R08")
+    ap.add_argument("--max-words", type=int, help="length target from writing-standards 7b; adds a LEN finding when exceeded")
     args = ap.parse_args(argv)
 
     raw = Path(args.file).read_text(encoding="utf-8")
     groups = json.loads(Path(args.terms).read_text(encoding="utf-8")) if args.terms else None
     disabled = {r.strip() for r in args.disable.split(",") if r.strip()}
     findings = lint_text(raw, groups, disabled)
+    if args.max_words and "LEN" not in disabled:
+        over = length_finding(raw, args.max_words)
+        findings = ([over] if over else []) + findings
 
     if args.format == "json":
         print(json.dumps({"file": args.file, "summary": summarize(findings),

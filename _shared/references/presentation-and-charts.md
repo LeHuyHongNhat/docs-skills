@@ -109,7 +109,7 @@ The palette is defined and validated in `scripts/charts.py`; do not invent colou
 | Above/below a midpoint | Diverging blue ↔ orange with grey at the midpoint | Only when the midpoint is meaningful (0, target, last period) |
 | Status | Green good / amber warning / red bad | Reserved; always with a glyph or word. Yellow is also reserved for [TO CONFIRM] |
 
-Contrast requirements (checked by `python scripts/charts.py validate "<hex,hex,…>"`):
+Contrast requirements (checked by `python <skill-dir>/scripts/charts.py validate "<hex,hex,…>"`):
 - Text ≥ 4.5:1 against its background (all theme text and status colours pass).
 - Chart marks ≥ 3:1 against the surface; every pair of series distinguishable for normal vision (ΔE ≥ 15) and, for neighbouring series, under protanopia/deuteranopia/tritanopia (ΔE ≥ 8; 6–8 only with direct labels).
 - Never encode meaning by colour alone: legends for ≥ 2 series, direct labels, glyphs in tables.
@@ -137,13 +137,15 @@ decimals: 1                   # default: same precision for every value
 highlight: [Android]          # category or series name(s) to emphasise; others turn grey
 min: 0                        # lines/slope/heatmap only; bars always start at 0
 max: 100
+total: 50                     # bars of counts out of N: axis runs to N, labels read "38/50"
 source: dwh.mau_daily, query in appendix A            # REQUIRED
 note: Da Nang tracking started mid-month.             # caveats that change interpretation
 ```
 ````
 - The block is YAML: wrap a `title:` / `subtitle:` / `source:` / category in quotes when it contains `: `, `#`, a comma inside a list item, or starts with a quote. A spec that fails to parse is left as code and reported in `warnings` — read them.
+- Counts out of a known N (38 of 50 questions): set `total: 50`. An axis that stops just above the tallest bar makes 38 of 50 look like nearly all.
 - Single series shortcut: `values: [...]` instead of `series:`.
-- Interval: `values:` = point estimates, `low:` / `high:` = interval bounds (one per category), `null: 0` = reference line. Use it whenever a comparison is reported with a CI — it shows at a glance which results are distinguishable from "no effect". Compute the bounds with `scripts/stats_check.py`, never by eye.
+- Interval: `values:` = point estimates, `low:` / `high:` = interval bounds (one per category), `null: 0` = reference line. Use it whenever a comparison is reported with a CI — it shows at a glance which results are distinguishable from "no effect". Compute the bounds with `scripts/stats_check.py` and copy them from `report_as`, never by eye.
 - Heatmap: `categories:` = rows, `columns:` = column labels, one `series` entry per row; optional `diverging: true` + `midpoint: 0`.
 - Numbers follow the document language: `92,5%` in Vietnamese documents, `92.5%` in English.
 - Output: inline SVG with hover values and a collapsible data table (HTML), vector in PDF, 2× PNG in DOCX, one data sheet per chart in XLSX, standalone SVG + PNG with `--to charts`.

@@ -65,6 +65,7 @@ source: docs/evaluation-report.md §3.2                          # required
 ````
 
 - **HTML/PDF:** inline SVG with hover values and a collapsible data table. **Word:** 2× PNG. **Excel:** one data sheet per chart. **`--to charts`:** standalone SVG + PNG per chart for forum posts and slides.
+- **Counts out of N:** `total: 50` runs the axis to 50 and labels bars `38/50`; the renderer warns when it is missing.
 - **Comparison helpers:** `::: {.kpis}` stat tiles, `::: {.compare}` side-by-side blocks, ✓ ✗ ◐ table cells coloured *with* their glyph, ★ in a header highlights the recommended column, `[+20.5 pts]{.good}` / `{.bad}` deltas.
 - **Colour:** a fixed 6-colour categorical order plus sequential/diverging ramps, validated for contrast (text ≥ 4.5:1, marks ≥ 3:1) and colour-vision deficiency — `python scripts/charts.py validate "#hex,#hex"` checks any custom palette.
 - Guide for agents: [`_shared/references/presentation-and-charts.md`](_shared/references/presentation-and-charts.md). Sample: [`samples/bao-cao-kiem-dinh-artifact.md`](samples/bao-cao-kiem-dinh-artifact.md) → [PDF](samples/bao-cao-kiem-dinh-artifact.pdf).
@@ -83,8 +84,10 @@ python scripts/stats_check.py mcnemar 10 3 --n 50       # paired per-item compar
 python scripts/stats_check.py seeds 71.2 70.8 72.5 --baseline 70.1 69.9 70.4
 python scripts/stats_check.py sharpe 1.8 1430 --trials 300   # Sharpe SE, CI, deflated for 300 backtests
 python scripts/stats_check.py claims claims.yaml --strict    # every claim of a post, Holm-corrected; fails on overclaims
+python scripts/post_check.py post.md --rigor --claims claims.yaml   # every interval in the post is a correct rounding of the computed one
 ```
 
+- **Numbers are copied, not retyped**: each result carries `report_as`, a sentence in English and Vietnamese that is already scaled, rounded once, and includes the corrections that apply (Holm, number of trials, an exact test that disagrees).
 - **Design decides the verb**: only randomised/controlled designs earn causal wording; a benchmark earns "on this dataset"; a backtest earns "in simulation, gross/net of costs".
 - **Threat checklists by domain**: ML evaluation (leakage, baseline parity, seeds, judge validity), data science (selection, confounders, peeking), quant (economic hypothesis, look-ahead, survivorship, multiple testing, costs, decay), systems benchmarks (same load, percentiles, confounded rewrites).
 - **Reporting other people's studies**: tables over abstracts, intervals with estimates, the authors' own non-claims, follow-ups and versions, undefined sign conventions quoted verbatim.
@@ -142,7 +145,7 @@ _shared/            single source of truth for shared files
   references/       writing-standards.md, visual-style.md, presentation-and-charts.md, research-rigor.md, reader-test.md, agent-assisted-research.md
   scripts/          lint_doc.py, render_doc.py, charts.py, stats_check.py
   assets/           doc-theme.css, reference.docx
-  tests/            124 unit tests (pytest)
+  tests/            138 unit tests (pytest)
 <skill>/            the six skills; scripts/references/assets are synced from _shared by build.sh
   evals/            test cases in `claude plugin eval` format
 _eval_tools/        evaluation tooling: automated checks, blind A/B prep, real `claude -p` routing eval

@@ -48,11 +48,11 @@ This is not the routing run in `_eval_tools/routing_eval.py`. That script needs 
 
 | Defect | Where | Status |
 |---|---|---|
-| An interval bound printed as +23 recomputes as +24 | LinkedIn/Reddit post | Open: the agent rounded by hand instead of copying the script output |
-| A sample-size figure matches 70.6% vs 79.1% but the sentence says 71% vs 79% | LinkedIn/Reddit post | Open |
-| Chart axis ends at 40 for a count out of 50; one unused legend entry | Viblo post | Open: needs a check in `charts.py validate` |
-| Sample-size statement (171 questions) gives no alpha or power | Viblo post | Open |
-| Statistical terms (Newcombe, McNemar) may be heavy for the stated beginner audience | Viblo post | Open: grader opinion, not tested with readers |
+| An interval bound printed as +23 recomputes as +24 | LinkedIn/Reddit post | Fixed in 2.5.0: `stats_check.py` prints `report_as`; `post_check.py --claims` rejects a wrong rounding |
+| A sample-size figure matches 70.6% vs 79.1% but the sentence says 71% vs 79% | LinkedIn/Reddit post | Fixed in 2.5.0: `power-prop` keeps the exact rates |
+| Chart axis ends at 40 for a count out of 50; one unused legend entry | Viblo post | Fixed in 2.5.0: `total:` field, a warning when it is missing, and a legend that lists only marks in use |
+| Sample-size statement (171 questions) gives no alpha or power | Viblo post | Fixed in 2.5.0: `report_as` includes both; `RIGOR-POWER` reports a bare sample size |
+| Statistical terms (Newcombe, McNemar) may be heavy for the stated beginner audience | Viblo post | Rule added in 2.5.0 (test names stay in the method box); still not tested with readers |
 
 ## 5. Limits
 
@@ -76,7 +76,16 @@ Same method: one run per configuration, AI grader, shuffled labels.
 - **Where the run without the skill was better:** it ran a sweep over k and a tie-break analysis that the run with the skill did not, and its report was shorter and easier to read. The grader described the skill's report as long and heavy with process vocabulary. The skill now tells the agent to keep the report short and to run exploratory analyses that help the owner.
 - **Errors outside the assertions:** the run without the skill stated a nearest-neighbour distance (0.29) that does not match the data (0.394), and called the two methods "equal" although its own interval is ±2 points.
 - **Routing proxy with six skills:** 52 of 52 on both models (seven new requests).
-- **Fixture defect:** in the pressure case the lock time and the run times fall in the same second, so the fixture itself cannot show that the plan was frozen first. Both attempts noticed. Not yet fixed.
+- **Fixture defect:** in the pressure case the lock time and the run times fall in the same second, so the fixture itself cannot show that the plan was frozen first. Both attempts noticed. Fixed in 2.5.0: plan frozen on 12 November, runs on 13 November.
 - One attempt's report could not be saved to a file because of a tool restriction in the subagent session; its text was passed to the grader inline.
 
 Raw grades and routing answers are in [`docs/evals/2026-11-16/`](evals/2026-11-16/).
+
+## 7. Addendum: changes in 2.5.0 (2026-12-31)
+
+These changes close the defects in §4. They were checked with unit tests, the sample posts and rendered charts. **No with/without-skill run was repeated**, so the counts in §2 and §6 describe the earlier version.
+
+- **Contradictions inside `community-post-writer`:** the sentence offered for explaining a confidence interval was the misreading that `research-rigor.md` forbids, and the model example concluded "good enough" from 38/50 vs 31/50, which the skill's own script calls inconclusive. Both are rewritten, and a test now runs the example through the skill's checks.
+- **Commands in `agent-research-workflow`** used `python scripts/…`, which does not exist in the user's project folder. They now use `<skill-dir>`; `check_repo.py` rejects the old form.
+- **Quant sample:** four interval bounds in the post were derived by hand (divided by 0.582) and were missing from `claims.yaml`. They are now recorded there; the published numbers were correct.
+- **Length:** the six `SKILL.md` files went from 11,372 to 10,535 words. The removed text repeated the reference files. `check_repo.py` enforces a budget of 2,600 words per file.

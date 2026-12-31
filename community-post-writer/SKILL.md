@@ -45,17 +45,18 @@ Details and the angle matrix: `references/research-to-content.md`.
 
 ### 2b. Rigor pass — required for research-grade posts
 
-A plain, honest post can still be wrong in the way a reviewer cares about: "38/50 beats 31/50" sounds careful and is not supported (the 95% CI of that difference runs from −4 to +31 points). Read `references/research-rigor.md` and, before choosing any wording:
+A plain, honest post can still be wrong in the way a reviewer cares about: "38/50 beats 31/50" sounds careful and is not supported (the 95% CI of that difference runs from −4 to +31 points). Read `references/research-rigor.md`, then, before choosing any wording:
 
-1. **Turn the ledger into a claim ledger**: for each claim add its type (descriptive / comparative / causal / predictive), the design behind it (randomised experiment, observational, single benchmark, case study, backtest, one run) and the unit and n.
-2. **Run the numbers** — `python <skill-dir>/scripts/stats_check.py claims claims.yaml --strict` (or the single commands: `prop`, `diff-prop`, `mcnemar`, `paired`, `seeds`, `sharpe`, `reported`, `mde`). Each claim gets a verdict: SUPPORTED, WEAK, INCONCLUSIVE, DESCRIPTIVE or UNQUANTIFIED, plus a wording hint. The verdict, not the size of the gap, decides the verb. A claim whose source gives no n or variance is UNQUANTIFIED and is written as "the source states".
-3. **Let the design choose the verb** (rigor §2): only a randomised/controlled design earns causal words; a benchmark earns "on this dataset"; a backtest earns "in simulation, gross/net of costs"; one company's migration earns "in this case".
-4. **Walk the threat list for the domain** (rigor §4: ML eval · data science · quant · systems benchmarks) and write down which threats apply and whether each was addressed, partly addressed or not checked. For quant content state the economic hypothesis and cover look-ahead bias, survivorship, number of trials/overfitting, out-of-sample evidence and costs — or say plainly that they are unknown.
-5. **For someone else's study** (rigor §5): take numbers from the primary source's tables with their intervals; keep the authors' own "this does not show" list; check for follow-ups, corrections and newer versions and state the date of the evidence; when a sign convention or unit is undefined in the source, quote it verbatim and build nothing on one reading.
-6. **When an agent produced the work** (it wrote the code, ran the experiments or searched the literature), read `references/agent-assisted-research.md` and do the evidence intake in its §1 before drafting: the frozen plan with its decision rule, the run log, the reproduced baseline, the data check, the checked citations. Compute the comparison straight from the log (`stats_check.py runs <log> --metric … --group … --treat … --control … --pair seed`) and report the verdict the pre-written rule gives — "inconclusive" included. A number with no run behind it is removed; an analysis with no pre-written rule is labelled exploratory; a missing item becomes a stated limit. State how many variants were tried (`fwer`, `winners-curse` show what selection alone produces).
-7. **Say what is missing and what would settle it**: per-item results, more seeds, an out-of-sample period — with the sample size from `mde` / `power-prop` when you can compute it. If the user can supply the missing data (per-question results, run logs), ask for it; otherwise write the weaker claim.
+1. **Turn the ledger into a claim ledger** (§1): add type, design, unit and n to each row, and put the claims in `claims.yaml`. A number you derive (a ratio, a percentage of a base) is a claim too.
+2. **Run the numbers**: `python <skill-dir>/scripts/stats_check.py claims claims.yaml --strict`. The verdict, not the size of the gap, decides the verb. **Copy numbers from the `report_as` lines exactly as printed**, with their corrections and conditions; converting or rounding them again is how wrong bounds get into finished posts. A source with no n or variance gives UNQUANTIFIED, written as "the source states".
+3. **Let the design choose the verb** (§2) and **walk the threat list for the domain** (§4), marking each threat addressed, partly addressed or not checked. Quant content also states the economic hypothesis and covers look-ahead bias, survivorship, number of trials, out-of-sample evidence and costs, or says plainly that they are unknown.
+4. **For someone else's study**, follow §5: the primary source's tables with their intervals, the authors' own "this does not show" list, follow-ups and versions, undefined sign conventions quoted verbatim.
+5. **When an agent produced the work**, do the evidence intake in `references/agent-assisted-research.md` §1 first. Compute the comparison straight from the log (`stats_check.py runs`) and report what the pre-written rule gives, "inconclusive" included. A number with no run behind it is removed; an analysis with no pre-written rule is labelled exploratory; the number of variants tried is stated.
+6. **Say what is missing and what would settle it.** Take the sample size from `mde` / `power-prop` and keep its power and significance level in the sentence. If the user can supply the missing data (per-question results, run logs), ask for it; otherwise write the weaker claim.
 
-The post then carries, in prose or as sections: how it was measured (design, n, baseline, metric), results with uncertainty, limits/threats, reproducibility (code, data, versions — or why not), and sources with dates. Readability rules still apply: explain a confidence interval in one clause the first time ("khoảng tin cậy 95%: vùng giá trị mà chênh lệch thật nhiều khả năng nằm trong").
+The post carries the blocks of §6 in prose or as sections. It stays readable:
+- Explain a confidence interval in one clause the first time: "the range of values this data does not rule out" ("khoảng tin cậy 95%: khoảng các giá trị mà dữ liệu này chưa loại trừ được"). It is not "where the true value most likely lies".
+- Test names (Newcombe, McNemar, Welch) go in the method box or the sources. A post for newcomers uses the plain sentence in the body.
 
 ### 3. Choose the angle (offer several when the user asks for ideas)
 
@@ -91,7 +92,7 @@ One pass looks for one thing; a single "review everything" read misses most of t
 
 | Pass | Question | Tool |
 |---|---|---|
-| 1. Fidelity | Does every number, name, date and quote match the ledger? Did any rewrite drop or merge a claim? | ledger; `stats_check.py claims` |
+| 1. Fidelity | Does every number, name, date and quote match the ledger? Did any rewrite drop or merge a claim? | ledger; `post_check.py --claims claims.yaml` recomputes every interval in the text and charts |
 | 2. Rigor (research-grade) | Is each claim only as strong as its verdict and design? Limits, sources, dates present? | `post_check.py --rigor`; rubric R1–R12 and the reviewer pass in `research-rigor.md` §7 |
 | 3. Newcomer | Can someone new to the topic follow every sentence? Terms defined at first use? | `post_check.py` (sentence length, acronyms) |
 | 4. So what | Does each section tell the reader why it matters to them? Does each heading state its point? | read each section and ask "so what?" |
@@ -100,7 +101,7 @@ One pass looks for one thing; a single "review everything" read misses most of t
 | 7. Platform | Will it render and fit? | `post_check.py --platform …` |
 
 ```bash
-python <skill-dir>/scripts/post_check.py <post.md> --platform <platform> [--rigor] [--title "<title>"]
+python <skill-dir>/scripts/post_check.py <post.md> --platform <platform> [--rigor --claims claims.yaml] [--title "<title>"]
 ```
 Fix every `high` finding. Fix each `medium` finding or keep it with a reason you can state. `TELL-*` findings are fixed by rewriting the passage around its point, not by swapping the flagged phrase.
 
@@ -122,28 +123,25 @@ Before delivering a post that will be published, run the reader test in `referen
 
 ✅
 ```
-Mình thử 3 cách cắt tài liệu (chunking) cho chatbot hỏi đáp nội bộ, và cách "đắt" nhất không thắng.
+Semantic chunking chạy chậm hơn khoảng 4 lần, và với 50 câu hỏi mình chưa thấy nó trả lời đúng hơn cách đơn giản.
 
 Chunking là bước chia tài liệu dài thành các đoạn nhỏ trước khi đưa vào tìm kiếm. Mình đo trên 50 câu hỏi thật của team, chấm đúng/sai bằng tay:
 • Cắt cố định 500 token: 31/50 câu đúng
 • Cắt theo heading: 38/50
-• Semantic chunking: 37/50 (chạy chậm hơn ~4 lần)
+• Semantic chunking: 37/50
 
-Với tài liệu có heading rõ ràng như wiki nội bộ, cắt theo heading đủ tốt và rẻ hơn. Mình mới chạy 1 lần, 50 câu, nên chưa dám nói cho mọi loại tài liệu.
+38 so với 31 trông như thắng rõ, nhưng 50 câu là ít: chênh lệch +14,0 điểm phần trăm có khoảng tin cậy 95% từ −4,1 đến +30,9, tức dữ liệu này chưa loại trừ khả năng hai cách như nhau. Mình cũng mới chạy 1 lần, trên wiki có heading rõ ràng.
 
 Mọi người đang chunk theo cách nào, và đo kết quả bằng gì?
 ```
 
 ## Resources
 
-- `references/post-types.md` — 10 post types with structure, title patterns and pitfalls (explainer, tutorial, research summary, lessons learned, comparison/review, help request, announcement, discussion/opinion, roundup, internal update), the reader-question order and the worth-sharing test.
-- `references/research-to-content.md` — evidence ledger, angle matrix, content plan & series format, citing sources, repurposing across platforms.
-- `references/platform-formats.md` — what each platform renders, length limits, conventions and etiquette (VI + EN communities).
-- `references/plain-language.md` — readability rules, term-definition patterns, analogy rules, hedging scale, banned hype/cliché lists (VI/EN), structural tells of machine-written prose, heading and ending rules.
-- `scripts/post_check.py` — readability & platform checker (sentence/paragraph length, undefined acronyms, hype words, unsourced numbers, markdown support, length limits, title checks); `--rigor` adds research-grade checks; `--export` writes a platform-safe plain-text version.
-- `references/research-rigor.md` + `scripts/stats_check.py` — claim ledger, design → allowed verbs, statistics minimum, threats to validity by domain (ML, data science, quant, systems), reporting other people's studies, rigor rubric R1–R12; the script computes CIs, paired tests, seed variance, Sharpe SE/deflation, Holm correction and overclaim flags.
-- `references/agent-assisted-research.md` — for work an agent helped produce: evidence intake per stage, frozen plan and decision rule, run log, selection effects of fast iteration (multiple testing, low prior, winner's curse), what an interval covers, agent failure modes and how to detect them, paper cards and novelty verdicts, review, responsibility and disclosure.
-- `assets/experiment-plan-template.md` — plan to freeze before the first run, with the decision rule and an append-only amendments log.
-- `references/reader-test.md` — question-based test with a reader who has only the text; prompt for a fresh agent, cold-read fallback, how to read the results.
-- `assets/research-post-template.md` — skeleton with REQUIRED slots for research-grade posts.
-- `references/presentation-and-charts.md` + `scripts/charts.py` + `scripts/render_doc.py` — charts and comparison layouts; `--to charts` exports chart images for posts, `--to html` makes a shareable page.
+Read a file when the step above calls for it, not in advance.
+
+- Choosing and shaping: `references/post-types.md` (10 post types, title patterns, worth-sharing test), `references/research-to-content.md` (evidence ledger, angles, content plan, repurposing), `references/platform-formats.md` (what each platform renders, limits, etiquette).
+- Wording: `references/plain-language.md` (readability, term definitions, hedging scale, banned hype lists, structural tells); `scripts/post_check.py` (`--rigor`, `--claims`, `--export`).
+- Claims from data: `references/research-rigor.md` with `scripts/stats_check.py`; `assets/research-post-template.md`.
+- Work an agent helped produce: `references/agent-assisted-research.md`; `assets/experiment-plan-template.md` for a plan frozen before the first run.
+- Charts and pages: `references/presentation-and-charts.md` with `scripts/charts.py`; `references/visual-style.md` with `scripts/render_doc.py` (`--to charts` for images, `--to html` for a page).
+- Final reader: `references/reader-test.md`.

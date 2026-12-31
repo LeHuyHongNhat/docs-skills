@@ -19,6 +19,24 @@ claims:
     estimate: 0.337
     ci: [0.161, 0.513]
     unit: " pp/month"
+  - id: C1b
+    text: "C1 as a share of the in-sample return: each number divided by 0.582 (ignores the sampling error of the base)"
+    type: comparative
+    design: derived from C1
+    test: reported
+    verified: tool-extract
+    estimate: 25.8
+    ci: [-0.2, 51.7]
+    unit: "%"
+  - id: C2b
+    text: "C2 as a share of the in-sample return: each number divided by 0.582 (ignores the sampling error of the base)"
+    type: comparative
+    design: derived from C2
+    test: reported
+    verified: tool-extract
+    estimate: 57.9
+    ci: [27.7, 88.1]
+    unit: "%"
   - id: C3
     text: "32% of the in-sample return is lost because investors trade on published research"
     type: causal

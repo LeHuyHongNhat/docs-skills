@@ -45,7 +45,7 @@ Paired differences (treatment − control) by seed. Report the mean and a 95% t 
 - Interval below 0: counts against.
 - Interval includes 0: inconclusive.
 
-Command: `python scripts/stats_check.py runs <log> --metric <metric> --group <arm field> --treat <name> --control <name> --pair seed --planned <N>`
+Command: `stats_check.py runs <log> --metric <metric> --group <arm field> --treat <name> --control <name> --pair seed --planned <N>`
 
 ## Stop condition
 

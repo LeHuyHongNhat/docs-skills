@@ -3,7 +3,7 @@
 
 Usage:
     python post_check.py post.md [--platform forum|viblo|devto|medium|reddit|facebook|linkedin|x]
-                                 [--title "..."] [--rigor] [--json] [--export post.txt]
+                                 [--title "..."] [--rigor] [--claims claims.yaml] [--json] [--export post.txt]
 
 What it checks (severity high / medium / low / info):
 - platform: Markdown the platform cannot render (Facebook/LinkedIn/X), hard length limits,
@@ -28,6 +28,8 @@ What it checks (severity high / medium / low / info):
   evidence, backtest caveats (out-of-sample, costs, number of trials), ML eval caveats
   (runs/seeds, baseline). Mechanical proxies for references/research-rigor.md — the
   claims themselves are checked with stats_check.py.                             (medium/low)
+- --claims: every confidence interval in the prose, tables and `interval` charts must be a correct
+  rounding of an interval computed from the claims file                          (high/medium)
 
 Design notes:
 - Heuristics, not a grade: every finding names the exact sentence so the writer decides.
@@ -528,6 +530,13 @@ TRIALS_RE = re.compile(r"multiple testing|data[- ]mining|data snooping|overfit|n
 LOOKAHEAD_RE = re.compile(r"look-?ahead|point-in-time|survivorship|nhìn trước|dữ liệu tương lai", re.I)
 ML_RE = re.compile(r"\baccuracy\b|\bF1\b|\bBLEU\b|\bbenchmark(s|ed)?\b|fine-?tun|độ chính xác|test set|tập test", re.I)
 RUNS_RE = re.compile(r"\bseeds?\b|\bruns?\b|lần chạy|chạy \d+ lần|repeated|lặp lại", re.I)
+PLAN_N_RE = re.compile(
+    r"\b(?:need|needs|needed|require[sd]?|would take|takes?)\b[^.!?\n]{0,60}?\d[\d.,]*\s+(?:\w+\s+)?(?:questions?|items?|samples?|"
+    r"users?|tasks?|observations?|per (?:arm|group))|"
+    r"(?<!\w)cần(?: thêm| khoảng| ít nhất| tối thiểu| cỡ| chừng)*\s+\d[\d.,]*\s+(?:câu|mẫu|người|quan sát|tác vụ|bài)", re.I)
+DETECT_RE = re.compile(r"\bdetect|tell\b[^.!?\n]{0,30}\bapart|distinguish|\bsettle|phát hiện|phân biệt|kết luận|khẳng định", re.I)
+POWER_RE = re.compile(r"\bpower\b|lực kiểm định|công suất kiểm định", re.I)
+ALPHA_RE = re.compile(r"\balpha\b|α|significance level|mức ý nghĩa|\b5\s?% level", re.I)
 BASELINE_RE = re.compile(r"baseline|compared (with|to)|so với|đối chứng|control", re.I)
 
 
@@ -561,6 +570,12 @@ def rigor_checks(blocks: list[tuple[str, str]], title: str | None) -> list[Findi
         if m:
             f.append(Finding("medium", "RIGOR-ABSOLUTE", f"Absolute wording “{m.group(0)}”: data supports claims within "
                              "a sample and a scope, rarely an absolute.", short(c)))
+    for p in paras:
+        c = clean(p)
+        m = PLAN_N_RE.search(c)
+        if m and DETECT_RE.search(c) and not (POWER_RE.search(c) and ALPHA_RE.search(c)):
+            f.append(Finding("medium", "RIGOR-POWER", "Needed sample size without the power and significance level it was "
+                             "computed for: copy the `report_as` text of stats_check.py power-prop / mde.", short(c)))
     m = CI_OVERLAP_RE.search(text)
     if m:
         f.append(Finding("medium", "RIGOR-CI-OVERLAP", "Reasoning from overlapping intervals: overlap is not a test of "
@@ -609,6 +624,84 @@ def rigor_checks(blocks: list[tuple[str, str]], title: str | None) -> list[Findi
     return f
 
 
+# ----------------------------------------------------------------- intervals against the claims file
+_NUM = r"[+\-−]?\d+(?:[.,]\d+)?"
+_UNIT = r"\s*(?:%|pp|points?|điểm(?: phần trăm)?)?\s*"
+PAIR_RE = re.compile(rf"(?<![\d.,])({_NUM}){_UNIT}(?:\bto\b|đến|tới|–|—|;|,(?=\s)|\.\.)\s*({_NUM})(?![\d]|[.,]\d)", re.I)
+BETWEEN_RE = re.compile(rf"(?:\bbetween\b|giữa)\s+({_NUM}){_UNIT}(?:\band\b|và)\s+({_NUM})(?![\d]|[.,]\d)", re.I)
+CI_WORD_RE = re.compile(r"\bCI\b|confidence interval|khoảng tin cậy", re.I)
+
+
+def _num(tok: str) -> tuple[float, int]:
+    t = tok.replace("−", "-").replace(",", ".")
+    return float(t), len(t.split(".")[1]) if "." in t else 0
+
+
+def intervals_in(blocks: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
+    """(lower, upper, where) as written: the first range after each CI mention, CI table columns, interval charts."""
+    out: list[tuple[str, str, str]] = []
+    for kind, raw in blocks:
+        if kind in ("para", "list", "heading"):
+            for sent in re.split(r"(?<=[.!?…])\s+|\n", clean(raw)):
+                marks = [m.end() for m in CI_WORD_RE.finditer(sent)]
+                for i, start in enumerate(marks):
+                    win = sent[start: min(marks[i + 1] if i + 1 < len(marks) else len(sent), start + 110)]
+                    m = BETWEEN_RE.search(win) or PAIR_RE.search(win)
+                    if m and not all(re.fullmatch(r"(19|20)\d\d", g) for g in m.groups()):
+                        out.append((m.group(1), m.group(2), short(sent)))
+        elif kind == "table":
+            rows = [[c.strip() for c in r.strip().strip("|").split("|")] for r in raw.splitlines()]
+            cols = [i for i, h in enumerate(rows[0]) if CI_WORD_RE.search(h)] if rows else []
+            for r in rows[2:]:
+                for i in cols:
+                    m = PAIR_RE.search(clean(r[i])) if i < len(r) else None
+                    if m:
+                        out.append((m.group(1), m.group(2), short(" | ".join(r))))
+        elif kind == "chart" and re.search(r"^type:\s*interval\b", raw, re.M):
+            try:
+                import yaml
+                spec = yaml.safe_load(raw)
+                pairs = list(zip(spec.get("low") or [], spec.get("high") or []))
+            except Exception:  # noqa: BLE001 — the renderer reports a broken chart spec
+                continue
+            out += [(f"{a}", f"{b}", f"chart: {short(str(spec.get('title', '')), 60)}") for a, b in pairs]
+    return out
+
+
+def claims_checks(blocks: list[tuple[str, str]], claims_file: Path) -> tuple[list[Finding], int]:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import stats_check  # same scripts folder
+
+    known: list[tuple[str, float, float]] = []
+    for r in stats_check.run_claims(claims_file)[0]:
+        if not r["ci"]:
+            continue
+        lo, hi = r["ci"]  # type: ignore[misc]
+        for k in (1.0, 100.0):  # a proportion may be written as 0.31 or as 31 points
+            known += [(str(r["id"]), lo * k, hi * k), (str(r["id"]), -hi * k, -lo * k)]  # B − A is the same result
+    f: list[Finding] = []
+    found = intervals_in(blocks)
+    seen: set[tuple[str, str]] = set()
+    for a, b, where in found:
+        if (a, b) in seen:
+            continue
+        seen.add((a, b))
+        (x, dx), (y, dy) = _num(a), _num(b)
+        ux, uy = 10.0 ** -dx, 10.0 ** -dy
+        if any(abs(lo - x) <= ux / 2 + 1e-9 and abs(hi - y) <= uy / 2 + 1e-9 for _, lo, hi in known):
+            continue
+        near = [(abs(lo - x) / ux + abs(hi - y) / uy, i, lo, hi) for i, lo, hi in known
+                if abs(lo - x) <= 1.5 * ux and abs(hi - y) <= 1.5 * uy]
+        if near:
+            _, cid, lo, hi = min(near)
+            f.append(Finding("high", "CLAIM-ROUNDING", f"The text says {a} to {b}; claim {cid} computes {lo:.{dx}f} to "
+                             f"{hi:.{dy}f} at this precision ({lo:.4g} to {hi:.4g}). Copy the numbers from `report_as`.", where))
+        else:
+            f.append(Finding("medium", "CLAIM-UNMATCHED", f"The interval {a} to {b} matches no claim in {claims_file.name}: "
+                             "add the claim, or correct the number.", where))
+    return f, len(found)
+
+
 # ----------------------------------------------------------------- export
 def to_plain(md: str, platform: str) -> str:
     """Markdown → platform-safe plain text (Facebook/LinkedIn/X)."""
@@ -646,11 +739,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--title", default=None)
     ap.add_argument("--rigor", action="store_true",
                     help="research-grade checks: sample size, uncertainty, limitations, sources, backtest/eval caveats")
+    ap.add_argument("--claims", default=None, help="claims.yaml: check that every interval in the post is a correct rounding")
+    ap.add_argument("--fail-on", choices=["high", "medium", "never"], default="never", help="exit 1 at this severity")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--export", default=None, help="write a platform-safe plain-text version to this path")
     a = ap.parse_args(argv)
     md = Path(a.post).read_text(encoding="utf-8")
     findings, stats = check(md, a.platform, a.title, a.rigor)
+    if a.claims:
+        try:
+            extra, n_ci = claims_checks(prose_blocks(strip_front_matter(md)[0]), Path(a.claims))
+        except (OSError, KeyError, ValueError, TypeError) as e:
+            print(f"cannot use {a.claims}: {type(e).__name__}: {e}", file=sys.stderr)
+            return 2
+        findings += extra
+        stats["intervals_checked"] = n_ci
     if a.export:
         Path(a.export).write_text(to_plain(md, a.platform), encoding="utf-8")
         stats["exported"] = a.export
@@ -660,19 +763,22 @@ def main(argv: list[str] | None = None) -> int:
     order = {"high": 0, "medium": 1, "low": 2, "info": 3}
     findings.sort(key=lambda x: order[x.severity])
     counts = {s: sum(1 for x in findings if x.severity == s) for s in order}
+    failed = a.fail_on != "never" and any(order[x.severity] <= order[a.fail_on] for x in findings)
     if a.json:
         print(json.dumps({"stats": stats, "counts": counts, "findings": [asdict(x) for x in findings]},
                          ensure_ascii=False, indent=2))
-        return 0
+        return int(failed)
     print(f"## post_check: {a.post}  [{a.platform}, {stats['lang']}]\n")
     print(f"{stats['words']} words · ~{stats['reading_minutes']} min read · avg sentence {stats['avg_sentence_len']} · "
           f"max {stats['max_sentence_len']} · headings {stats['headings']}")
     print(" · ".join(f"{k}={v}" for k, v in counts.items()) + "\n")
+    if "intervals_checked" in stats:
+        print(f"{stats['intervals_checked']} interval(s) compared with {a.claims}\n")
     for x in findings:
         print(f"- [{x.severity}] {x.code}: {x.message}" + (f"\n    > {x.excerpt}" if x.excerpt else ""))
     if not findings:
         print("No findings.")
-    return 0
+    return int(failed)
 
 
 if __name__ == "__main__":

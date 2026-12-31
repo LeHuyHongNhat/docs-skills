@@ -55,9 +55,9 @@ Rules for filling in the template:
 
 1. Run the linter on the output file:
    ```bash
-   python <skill-dir>/scripts/lint_doc.py <output.md>
+   python <skill-dir>/scripts/lint_doc.py <output.md> --max-words <target from writing-standards §7b>
    ```
-   Fix every `high` finding. Any remaining `medium` finding must have a reason to keep it (e.g. the word "simple" is part of a feature name).
+   Fix every `high` finding. Any remaining `medium` finding must have a reason to keep it (e.g. the word "simple" is part of a feature name). A `LEN` finding names the longest sections: cut there, and keep every rule, threshold and open question.
 2. Check against the inventory: every fact in the input appears in the document or is explicitly marked out of scope; every contradiction is in Open Questions.
 3. Re-read as QA: for each AC, can you write a test case with a clear pass/fail? If not — the AC is not done.
 4. When the document goes to approvers or to a team that was not in the conversation, run the reader test in `references/reader-test.md` with questions a developer and a QA engineer would ask (thresholds and their boundaries, error branches, what is out of scope). Report how it was run.
@@ -73,13 +73,13 @@ Read `references/presentation-and-charts.md` when the document contains numbers 
 - Metric definitions, A/B-test specs and success criteria that compare numbers: follow `references/research-rigor.md` (design → allowed verbs, sample size, uncertainty) and compute intervals with `scripts/stats_check.py`; a success threshold needs its sample size and decision rule, or a [TO CONFIRM].
 - User asks for an artifact / web page / a report with charts → render `--to html` (and publish it if your environment has an artifact/page publishing tool).
 
-### Export formats & visual check
+### Export & visual check
 
-Markdown is the source. When the user needs PDF/DOCX/XLSX/HTML (sending to an approver/client, printing, "a Word file", "Excel to filter"), or says the document will be shared, read `references/visual-style.md`, then render:
+Markdown is the source. If the user names no format, deliver only the `.md` and say in one line that PDF/DOCX/XLSX/HTML export is available. When they name a format, will read on a phone, or will share the document (approver, client, printing), read `references/visual-style.md` first: it says which format fits, when to use `--page mobile`, and what to look for in the page images. Then:
 ```bash
 python <skill-dir>/scripts/render_doc.py <file.md> --to pdf,docx,xlsx --out-dir <output dir> --qa
 ```
-User says they will read on a phone/mobile → add `--page mobile` (narrow page, tables become cards); if a printed version is also needed, render an A4 version as well. Review the warnings and the page images in `qa.preview_pages` (at least the first page, the page with the largest table, the page with a diagram); fix the `.md` and re-render if a table overflows, a diagram does not show, or text has broken diacritics. Do not say a format was "exported" if the script reports it skipped it. User does not mention a format → deliver only the `.md` and add one line saying it can be exported to PDF/DOCX/XLSX.
+Read the warnings, look at the images in `qa.preview_pages`, fix the `.md` and render again until both are clean. Say a format was exported only if the script produced it.
 
 - Save the Markdown document (and any rendered formats).
 - In the reply: a 2–4 line summary + the number of Open Questions that stakeholders need to answer. Do not paste the whole document into chat if a file already exists.
@@ -104,12 +104,10 @@ AC-007.2  Given the user has 499 available points
 
 ## Resources
 
-- `references/writing-standards.md` — writing standard, modals, EARS, vague-term list, handling missing/contradictory information.
-- `references/templates.md` — templates for BRD, PRD, SRS, user story, use case, metric definition.
-- `scripts/lint_doc.py` — linter that detects vague terms, placeholders, duplicate IDs, inconsistent terminology.
-- `scripts/render_doc.py` + `assets/` — designed HTML/PDF/DOCX/XLSX export; `--qa` renders page images for checking.
-- `references/visual-style.md` — rules for writing Markdown that renders well, and the visual QA process.
-- `references/presentation-and-charts.md` + `scripts/charts.py` — when to chart, chart chooser, takeaway titles, comparison layouts (KPI tiles, side-by-side, ✓ ✗ ◐ tables), validated colour palette.
-- `references/research-rigor.md` + `scripts/stats_check.py` — rules and statistics for claims made from data (CIs, paired tests, seeds, Sharpe, overclaim flags).
-- `references/reader-test.md` — optional final check for documents read by people outside the conversation: a reader with only the document answers 5–8 questions; fix what they get wrong.
-- `references/agent-assisted-research.md` — when the document reports work an agent helped produce: what evidence must exist (plan, run log, checked citations), failure modes to look for, responsibility and disclosure.
+Read a file when the step above calls for it, not in advance.
+
+- Writing: `references/writing-standards.md`, `references/templates.md`; `scripts/lint_doc.py` checks the wording.
+- Numbers and charts: `references/presentation-and-charts.md` with `scripts/charts.py`; `references/research-rigor.md` with `scripts/stats_check.py`.
+- Export: `references/visual-style.md` with `scripts/render_doc.py` and `assets/`.
+- Readers outside the conversation: `references/reader-test.md`.
+- Documents that report work an agent helped produce: `references/agent-assisted-research.md` (which evidence must exist, failure modes, disclosure).

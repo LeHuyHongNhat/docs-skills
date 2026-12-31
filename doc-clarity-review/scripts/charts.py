@@ -187,6 +187,7 @@ class Spec:
     note: str = ""
     min: float | None = None
     max: float | None = None
+    total: float | None = None                           # bars of counts out of N: the axis runs to N
     colors: dict[str, str] = field(default_factory=dict)
     diverging: bool = False
     midpoint: float | None = None
@@ -216,7 +217,7 @@ def parse_spec(text: str) -> Spec:
              unit=str(raw.get("unit", "")), decimals=raw.get("decimals"),
              highlight=[str(h) for h in (hl if isinstance(hl, list) else [hl])],
              source=str(raw.get("source", "") or ""), note=str(raw.get("note", "") or ""),
-             min=raw.get("min"), max=raw.get("max"), colors=dict(raw.get("colors") or {}),
+             min=raw.get("min"), max=raw.get("max"), total=raw.get("total"), colors=dict(raw.get("colors") or {}),
              diverging=bool(raw.get("diverging", False)), midpoint=raw.get("midpoint"),
              low=list(raw.get("low") or []), high=list(raw.get("high") or []),
              null=raw.get("null", 0.0))
@@ -271,11 +272,36 @@ def _check(s: Spec) -> None:
     if s.type in {"bar", "hbar", "grouped", "stacked"} and s.min not in (None, 0):
         s.warnings.append(f"chart '{s.title}': bar charts must start at 0 — `min` ignored")
         s.min = None
+    _check_total(s)
     if s.colors:
         res = validate_palette(list(s.colors.values()))
         if res["status"] == "FAIL":
             s.warnings.append(f"chart '{s.title}': custom colors fail validation — using the default palette")
             s.colors = {}
+
+
+OUT_OF_RE = re.compile(r"(?:\bout of|\bof the|(?<![\w])trên(?: tổng(?: số)?)?|\d\s*/)\s*(\d{2,6})\b(?!\s*%)", re.I)
+
+
+def _check_total(s: Spec) -> None:
+    """Counts out of N need an axis that reaches N; otherwise 38 of 50 is drawn as if it were nearly all."""
+    if s.type not in {"bar", "hbar", "grouped", "stacked"}:
+        return
+    vals = [v for se in s.series for v in se["values"] if v is not None]  # type: ignore[union-attr]
+    if s.total is not None:
+        if not isinstance(s.total, (int, float)) or s.total <= 0:
+            raise ChartError("`total:` must be a positive number (the N of 'k out of N')")
+        if any(v > s.total for v in vals):
+            raise ChartError(f"a value is larger than `total: {s.total:g}`")
+        s.max = s.total
+        s.unit = s.unit or f"/{s.total:g}"
+        return
+    if s.max is not None or "%" in s.unit or not vals or any(v != int(v) for v in vals):
+        return
+    m = OUT_OF_RE.search(f"{s.title} · {s.subtitle}")
+    if m and max(vals) <= int(m.group(1)):
+        s.warnings.append(f"chart '{s.title}': the values look like counts out of {m.group(1)}; set `total: {m.group(1)}` "
+                          "so that the axis shows the whole scale")
 
 
 # ----------------------------------------------------------------- formatting
@@ -291,7 +317,7 @@ def fmt_num(v: float | None, s: Spec, lang: str = "en", unit: bool = True) -> st
         txt = txt.replace(",", "§").replace(".", ",").replace("§", ".")
     sign = "−" if v < 0 else ""
     u = s.unit if unit else ""
-    if u in ("%", "pp", "x", "×"):
+    if u in ("%", "pp", "x", "×") or u.startswith("/"):
         return f"{sign}{txt}{u}"
     return f"{sign}{txt}{(' ' + u) if u else ''}"
 
@@ -340,6 +366,18 @@ def _ticks(lo: float, hi: float, n: int = 4) -> list[float]:
         out.append(round(t, 10))
         t += step
     return out
+
+
+def _axis_ticks(lo: float, hi: float, s: Spec) -> list[float]:
+    """Like _ticks, but an axis that ends at a stated maximum (`max:` / `total:`) also labels that maximum."""
+    if s.max is None or lo != 0 or hi <= 0:
+        return _ticks(lo, hi)
+    step = _nice_step(hi, 6)
+    while step <= hi / 2:
+        if abs(hi / step - round(hi / step)) < 1e-9:
+            return [round(i * step, 10) for i in range(round(hi / step) + 1)]
+        step = _nice_step(step * 1.01, 1)
+    return [t for t in _ticks(lo, hi) if t <= 0.88 * hi] + [hi]
 
 
 def _wrap(text: str, size: float, width: float, max_lines: int = 3) -> list[str]:
@@ -460,7 +498,7 @@ def _hbar(svg: _Svg, s: Spec, y: float, lang: str) -> float:
     y += 8
     top = y
     rows_h = len(s.categories) * (nser * bar_h + (nser - 1) * gap_in + row_gap)
-    for t in _ticks(lo, hi):
+    for t in _axis_ticks(lo, hi, s):
         xx = sx(t)
         svg.add(f'<line x1="{xx:.1f}" y1="{top}" x2="{xx:.1f}" y2="{top + rows_h - row_gap / 2:.1f}" '
                 f'stroke="{GRID}" stroke-width="1"/>')
@@ -497,13 +535,13 @@ def _hbar(svg: _Svg, s: Spec, y: float, lang: str) -> float:
 def _vbar(svg: _Svg, s: Spec, y: float, lang: str, stacked: bool = False) -> float:
     """Vertical bars (time / ordered categories). grouped = side by side; stacked = parts of a whole."""
     lo, hi = _domain(s, stacked)
-    ax_w = max(_w(_tick(t, s, lang), 11) for t in _ticks(lo, hi)) + 10
+    ax_w = max(_w(_tick(t, s, lang), 11) for t in _axis_ticks(lo, hi, s)) + 10
     x0, x1 = PAD + ax_w, W - PAD
     plot_h = 220
     y += 16
     top, base = y, y + plot_h
     sy = lambda v: base - (v - lo) / (hi - lo) * plot_h  # noqa: E731
-    for t in _ticks(lo, hi):
+    for t in _axis_ticks(lo, hi, s):
         yy = sy(t)
         svg.add(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x1}" y2="{yy:.1f}" stroke="{GRID if t else AXIS}"/>')
         svg.text(x0 - 6, yy + 4, _tick(t, s, lang), 11, INK_3, "end")
@@ -555,7 +593,7 @@ def _line(svg: _Svg, s: Spec, y: float, lang: str) -> float:
         vals = [v for se in s.series for v in se["values"] if v is not None]  # type: ignore[union-attr]
         if vals and min(vals) > 0 and (max(vals) - min(vals)) < 0.35 * max(vals):
             lo = math.floor(min(vals) * 0.9)  # lines may zoom; bars may not
-    ax_w = max(_w(_tick(t, s, lang), 11) for t in _ticks(lo, hi)) + 10
+    ax_w = max(_w(_tick(t, s, lang), 11) for t in _axis_ticks(lo, hi, s)) + 10
     end_w = max(_w(f"{se['name']} {fmt_num(se['values'][-1], s, lang)}", 11.5) for se in s.series) + 14  # type: ignore[index]
     end_w = min(end_w, 190) if len(s.series) > 1 else _w(fmt_num(s.series[0]["values"][-1], s, lang), 11.5) + 14  # type: ignore[index]
     x0, x1 = PAD + ax_w, W - PAD - end_w
@@ -565,7 +603,7 @@ def _line(svg: _Svg, s: Spec, y: float, lang: str) -> float:
     sy = lambda v: base - (v - lo) / (hi - lo) * plot_h  # noqa: E731
     n = len(s.categories)
     sx = lambda i: x0 + (i / (n - 1) if n > 1 else 0.5) * (x1 - x0)  # noqa: E731
-    for t in _ticks(lo, hi):
+    for t in _axis_ticks(lo, hi, s):
         yy = sy(t)
         svg.add(f'<line x1="{x0}" y1="{yy:.1f}" x2="{x1}" y2="{yy:.1f}" stroke="{GRID if t != lo else AXIS}"/>')
         svg.text(x0 - 6, yy + 4, _tick(t, s, lang), 11, INK_3, "end")
@@ -658,7 +696,7 @@ def _dumbbell(svg: _Svg, s: Spec, y: float, lang: str) -> float:
     y = _legend(svg, s, y, "dot") + 8
     row = 30
     top = y
-    for t in _ticks(lo, hi):
+    for t in _axis_ticks(lo, hi, s):
         xx = sx(t)
         svg.add(f'<line x1="{xx:.1f}" y1="{top}" x2="{xx:.1f}" y2="{top + row * len(s.categories)}" stroke="{GRID}"/>')
         svg.text(xx, top + row * len(s.categories) + 14, _tick(t, s, lang), 11, INK_3, "middle")
@@ -768,11 +806,14 @@ def _interval(svg: _Svg, s: Spec, y: float, lang: str) -> float:
     y = bottom + 30
     filled = "khoảng tin cậy không chứa mốc" if lang == "vi" else "interval excludes the reference"
     hollow = "khoảng tin cậy chứa mốc" if lang == "vi" else "interval includes the reference"
-    svg.add(f'<circle cx="{PAD + 6}" cy="{y - 4}" r="5" fill="{col}" stroke="{col}" stroke-width="2"/>')
-    svg.text(PAD + 18, y, filled, 11.5, INK_2)
-    x2 = PAD + 18 + _w(filled, 11.5) + 22
-    svg.add(f'<circle cx="{x2}" cy="{y - 4}" r="5" fill="{SURFACE}" stroke="{col}" stroke-width="2"/>')
-    svg.text(x2 + 12, y, hollow, 11.5, INK_2)
+    kinds = {s.null is None or a > s.null or b < s.null for a, b in zip(s.low, s.high)}
+    x = PAD + 6.0
+    for is_filled, label in ((True, filled), (False, hollow)):
+        if is_filled not in kinds:  # a legend entry with no mark in the chart sends the reader looking for it
+            continue
+        svg.add(f'<circle cx="{x:.1f}" cy="{y - 4}" r="5" fill="{col if is_filled else SURFACE}" stroke="{col}" stroke-width="2"/>')
+        svg.text(x + 12, y, label, 11.5, INK_2)
+        x += 12 + _w(label, 11.5) + 22
     return y + 10
 
 

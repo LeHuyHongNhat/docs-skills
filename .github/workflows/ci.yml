@@ -33,3 +33,10 @@ jobs:
           for f in samples/rebuild-comparison/*/claims.yaml; do
             python _shared/scripts/stats_check.py claims "$f" --strict
           done
+      - name: Intervals in the sample posts match their claims files
+        run: |
+          for d in samples/rebuild-comparison/*/; do
+            if [ -f "$d/claims.yaml" ]; then
+              python community-post-writer/scripts/post_check.py "$d/post.md" --rigor --claims "$d/claims.yaml" --fail-on high
+            fi
+          done

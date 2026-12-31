@@ -193,3 +193,51 @@ def test_ci_overlap_and_ci_meaning_are_flagged_in_rigor_mode() -> None:
           "Khoảng tin cậy 95% là vùng mà giá trị thật nhiều khả năng nằm trong. Nguồn: thử nghiệm nội bộ, không công bố dữ liệu.\n")
     c = codes(pc.check(md, "forum", rigor=True)[0])
     assert {"RIGOR-CI-OVERLAP", "RIGOR-CI-MEANING"} <= c
+
+
+# ---------------------------------------------------------------- --claims and sample-size wording
+CLAIMS = "claims:\n  - {id: C1, text: a, test: diff-prop, k1: 38, n1: 50, k2: 31, n2: 50}\n"
+
+
+def claim_codes(tmp_path: Path, md: str) -> set[str]:
+    f = tmp_path / "claims.yaml"
+    f.write_text(CLAIMS, encoding="utf-8")
+    return codes(pc.claims_checks(pc.prose_blocks(md), f)[0])
+
+
+def test_correct_roundings_pass(tmp_path: Path) -> None:
+    for text in ("The 95% CI runs from −4 to +31 points.", "Khoảng tin cậy 95%: −4,1 đến +30,9 điểm.",
+                 "95% confidence interval between -4.1 and 30.9.", "Reversed, the 95% CI is −31 to +4 points.",
+                 "| Pair | 95% CI |\n|---|---|\n| A vs B | [-4.1; 30.9] |",
+                 "```chart\ntype: interval\ntitle: t\ncategories: [A]\nvalues: [14]\nlow: [-4.1]\nhigh: [30.9]\n```"):
+        assert claim_codes(tmp_path, text) == set(), text
+
+
+def test_hand_rounding_and_unknown_intervals_are_reported(tmp_path: Path) -> None:
+    assert claim_codes(tmp_path, "The 95% CI runs from −4 to +30 points.") == {"CLAIM-ROUNDING"}
+    assert claim_codes(tmp_path, "Khoảng tin cậy 95% từ 5 đến 20 điểm.") == {"CLAIM-UNMATCHED"}
+    assert claim_codes(tmp_path, "| Pair | 95% CI |\n|---|---|\n| A | -4.1 to 30.8 |") == {"CLAIM-ROUNDING"}
+
+
+def test_years_and_other_ranges_are_not_intervals(tmp_path: Path) -> None:
+    assert claim_codes(tmp_path, "We ran 3 to 5 seeds. The CI covers data from 2019 to 2024.") == set()
+
+
+def test_sample_size_needs_power_and_alpha() -> None:
+    bare = "Để phân biệt hai cách này, cần khoảng 171 câu cho mỗi cách.\n"
+    full = "Để phân biệt hai cách này, cần khoảng 171 câu cho mỗi cách (power 80%, mức ý nghĩa 5%).\n"
+    assert "RIGOR-POWER" in codes(pc.check(bare, rigor=True)[0])
+    assert "RIGOR-POWER" not in codes(pc.check(full, rigor=True)[0])
+    assert "RIGOR-POWER" not in codes(pc.check("Bạn cần 50 câu để bắt đầu.\n", rigor=True)[0])
+
+
+def test_the_example_in_skill_md_follows_the_skill(tmp_path: Path) -> None:
+    """Agents copy examples more faithfully than rules, so the example has to pass its own checks."""
+    skill = (ROOT / "community-post-writer/SKILL.md").read_text(encoding="utf-8")
+    example = skill.split("✅\n```\n", 1)[1].split("\n```", 1)[0]
+    bad = {"HYPE", "CLICHE", "RIGOR-UNCERTAINTY", "RIGOR-CI-MEANING", "RIGOR-CI-OVERLAP", "RIGOR-ABSOLUTE", "RIGOR-N",
+           "PLATFORM-MD"}
+    findings, _ = pc.check(example, "facebook", rigor=True)
+    assert not bad & codes(findings), findings
+    assert claim_codes(tmp_path, example) == set()
+    assert pc.CI_MEANING_RE.search(skill) is None

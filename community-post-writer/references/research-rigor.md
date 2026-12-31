@@ -18,6 +18,8 @@ One row per claim that will appear in the text. Fill it before drafting; run the
 - **Type**: descriptive (a value) · comparative (A vs B) · causal (X changes Y) · predictive (will happen) · generalising (holds elsewhere).
 - **Verdict** comes from `scripts/stats_check.py`, not from how large the difference looks.
 - Put all claims in a YAML file and run `stats_check.py claims claims.yaml --strict`: it applies a Holm correction across the comparisons and fails when a claim marked `wording: strong` is not SUPPORTED.
+- Copy the numbers from the printed `report_as` lines: they are already converted to points or percent, rounded once, and carry the corrections that belong to them. Then `post_check.py --claims claims.yaml` (community-post-writer) checks the finished text against the same file.
+- A derived interval (a coefficient divided by a base, a relative change) gets its own row, so the arithmetic is on record.
 
 ```yaml
 claims:
@@ -70,6 +72,7 @@ Rules that go with the numbers:
 - **Name the noise an interval covers** (seeds, test items, or both). More seeds do not shrink test-set noise.
 - **Planned vs found.** Say whether a comparison was chosen before looking at the data (confirmatory) or noticed afterwards (exploratory, post hoc). Found-afterwards results are leads for the next test, written as such.
 - **Report what did not work.** Null, negative and failed results from the same test belong in the text; leaving them out turns a fair test into a selected one.
+- **A needed sample size carries its assumptions**: the two rates, the power and the significance level ("about 171 per group" alone cannot be checked).
 - **No power calculated from the observed result.** Use `mde` / `power-prop` to plan the next test, not to excuse the current one.
 
 ## 4. Threats to validity — check the list for the domain

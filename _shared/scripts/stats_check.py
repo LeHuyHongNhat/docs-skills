@@ -32,6 +32,8 @@ Design notes:
   (McNemar / paired differences). Unpaired tests on paired data waste power and can mislead.
 - Several comparisons in one post → Holm correction, because the best of many is biased upward.
 - Verdicts are deliberately conservative: a point estimate alone never earns "beats".
+- `report_as` holds the numbers already scaled and rounded, in EN and VI. Copy it into the text: numbers
+  converted or rounded by hand are the most common error left in otherwise checked posts.
 - Bootstrap and permutation use a fixed seed so the same input always gives the same output.
 """
 from __future__ import annotations
@@ -40,6 +42,7 @@ import argparse
 import json
 import math
 import random
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -128,11 +131,16 @@ class Result:
     notes: list[str] = field(default_factory=list)
     extra: dict[str, object] = field(default_factory=dict)
     p_holm: float | None = None
+    scale: str = "raw"       # raw | points (a difference of proportions) | share (a proportion)
+    lead: str = ""           # counts to show before the estimate, e.g. "38/50 vs 31/50"
+    null: float = 0.0        # the 'no effect' value the interval is judged against
+    caveats: list[tuple[str, str]] = field(default_factory=list)  # (EN, VI) text that must travel with the number
+    said: dict[str, str] | None = None  # full sentence for results that are not estimate + interval
 
     def to_dict(self) -> dict[str, object]:
         d = {"test": self.test, "estimate": self.estimate, "ci": list(self.ci) if self.ci else None,
              "p": self.p, "p_holm": self.p_holm, "n": self.n, "unit": self.unit, "verdict": self.verdict,
-             "wording": wording(self), "notes": self.notes}
+             "wording": wording(self), "report_as": report_as(self), "notes": self.notes}
         d.update(self.extra)
         return d
 
@@ -168,8 +176,68 @@ def _borderline(r: Result, null: float = 0.0) -> None:
                        "established and do not write it as absent — give the estimate and interval and call it borderline.")
 
 
+def _signed(v: float, d: int, vi: bool, sign: bool = True) -> str:
+    t = f"{abs(v):.{d}f}"
+    if vi:
+        t = t.replace(".", ",")
+    if v < 0:
+        return "−" + t
+    return ("+" if sign and v > 0 else "") + t
+
+
+def _decimals(vals: list[float], start: int) -> int:
+    """More decimals when rounding would print a non-zero bound as 0 and so hide which side of 0 it is on."""
+    d = start
+    while d < 4 and any(v != 0 and round(v, d) == 0 for v in vals):
+        d += 1
+    return d
+
+
+def report_as(r: Result) -> dict[str, str] | None:
+    """The result as text that can be pasted: scaled to points/percent, rounded once, sign and n included."""
+    if r.said:
+        return r.said
+    if r.estimate is None or r.ci is None:
+        return None
+    k = 1.0 if r.scale == "raw" else 100.0
+    est, lo, hi = r.estimate * k, r.ci[0] * k, r.ci[1] * k
+    if r.test.startswith("reported"):  # keep the source's own digits
+        d = max((len(f"{x:g}".split(".")[1]) if "." in f"{x:g}" else 0) for x in (est, lo, hi))
+    elif r.scale == "raw":  # two significant digits of the interval's half-width
+        half = (hi - lo) / 2
+        d = min(max(0, 1 - math.floor(math.log10(half))), 6) if half > 0 else 3
+    else:
+        d = _decimals([est, lo, hi], 1)
+    comparative = r.scale != "share" and not r.test.startswith("mean over runs")
+    signed = comparative and r.null == 0
+    inside = lo <= r.null * k <= hi
+    caveats = list(r.caveats)
+    if comparative and not inside and r.p is not None and r.p >= 0.05:
+        caveats.insert(0, (f"but the test gives p = {r.p:.2g}, so not established",
+                           f"nhưng kiểm định cho p = {r.p:.2g}, nên chưa kết luận được".replace("0.", "0,")))
+    out: dict[str, str] = {}
+    for lang in ("en", "vi"):
+        vi = lang == "vi"
+        e, a, b = (_signed(x, d, vi, signed) for x in (est, lo, hi))
+        unit = {"raw": r.unit, "share": "%", "points": " điểm phần trăm" if vi else " points"}[r.scale]
+        zero = ""
+        if comparative and r.verdict != "DESCRIPTIVE":
+            word = ("chứa" if vi else "includes") if inside else ("không chứa" if vi else "excludes")
+            zero = f", {word} {r.null:g}".replace(".", "," if vi else ".")
+        n = f"; n = {r.n}" if r.n is not None and not r.lead else ""
+        lead = (r.lead.replace(" vs ", " so với ") if vi else r.lead) + (": " if r.lead else "")
+        tail = "".join("; " + c[vi] for c in caveats)
+        ci = f"khoảng tin cậy 95%: {a} đến {b}" if vi else f"95% CI {a} to {b}"
+        out[lang] = f"{lead}{e}{unit} ({ci}{unit if r.scale != 'points' else ''}{zero}{n}{tail})"
+    return out
+
+
 def wording(r: Result) -> dict[str, str]:
     v = r.verdict
+    if r.said:
+        return {"en": "Copy `report_as`: a sample size means nothing without the rates, the power and the significance "
+                      "level it was computed for.",
+                "vi": "Chép nguyên `report_as`: cỡ mẫu không có nghĩa nếu thiếu hai tỉ lệ, power và mức ý nghĩa đã dùng."}
     if v == "SUPPORTED":
         return {"en": "State the difference with its CI: \"A scored X higher than B (95% CI lo–hi, n = …)\".",
                 "vi": "Nêu chênh lệch kèm khoảng tin cậy: \"A cao hơn B X (95% CI lo–hi, n = …)\"."}
@@ -201,7 +269,7 @@ def wilson(k: int, n: int, conf: float = 0.95) -> tuple[float, float]:
 
 def prop(k: int, n: int, conf: float = 0.95) -> Result:
     lo, hi = wilson(k, n, conf)
-    r = Result("proportion (Wilson)", k / n, (lo, hi), None, n)
+    r = Result("proportion (Wilson)", k / n, (lo, hi), None, n, scale="share", lead=f"{k}/{n}")
     if n < 30:
         r.notes.append(f"n = {n}: the interval is wide; report the count ({k}/{n}), not only a percentage.")
     return r
@@ -228,7 +296,7 @@ def diff_prop(k1: int, n1: int, k2: int, n2: int, conf: float = 0.95) -> Result:
     lo = d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2)
     hi = d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
     r = Result("difference of independent proportions (Newcombe CI, Fisher exact p)", d, (lo, hi),
-               fisher_exact(k1, n1 - k1, k2, n2 - k2), min(n1, n2))
+               fisher_exact(k1, n1 - k1, k2, n2 - k2), min(n1, n2), scale="points", lead=f"{k1}/{n1} vs {k2}/{n2}")
     r.notes.append("Assumes the two groups are DIFFERENT items. If both systems answered the same items, "
                    "use `mcnemar` with per-item results — it is the correct and more powerful test.")
     _verdict(r, 1 - conf)
@@ -239,7 +307,7 @@ def mcnemar(b: int, c: int, n: int | None = None, conf: float = 0.95) -> Result:
     """Paired binary outcomes. b = A correct & B wrong; c = A wrong & B correct. Exact binomial p."""
     m = b + c
     p = 1.0 if m == 0 else min(1.0, 2 * binom_cdf(min(b, c), m, 0.5))
-    r = Result("McNemar exact (paired binary)", None, None, p, n if n is not None else m)
+    r = Result("McNemar exact (paired binary)", None, None, p, n if n is not None else m, scale="points")
     r.extra["discordant"] = {"a_only": b, "b_only": c}
     if n:
         z = Z.inv_cdf(0.5 + conf / 2)
@@ -357,12 +425,18 @@ def sharpe(sr_annual: float, n_obs: int, periods: int = 252, trials: int = 1, sk
     if abs(t_stat) < 3.0:
         r.notes.append(f"t = {t_stat:.2f} is below the t > 3.0 hurdle proposed for newly discovered factors "
                        "(Harvey, Liu & Zhu 2016) — expected when many signals were tried.")
+    if trials <= 1:
+        r.caveats.append(("not corrected for the number of strategies tried", "chưa hiệu chỉnh theo số chiến lược đã thử"))
     if trials > 1:
         gamma = 0.5772156649
         v = (trial_sr_std / ann) if trial_sr_std is not None else math.sqrt(1 / (n_obs - 1))
         sr0 = v * ((1 - gamma) * Z.inv_cdf(1 - 1 / trials) + gamma * Z.inv_cdf(1 - 1 / (trials * math.e)))
         dsr = Z.cdf((sr - sr0) / se)
         r.extra.update({"trials": trials, "expected_max_sharpe_under_null_annual": sr0 * ann, "deflated_sharpe_prob": dsr})
+        r.caveats.append((f"interval not corrected for {trials} trials; probability that the true Sharpe exceeds the best expected from "
+                          f"{trials} skill-less strategies: {dsr:.0%}",
+                          f"khoảng này chưa hiệu chỉnh cho {trials} lần thử; xác suất Sharpe thật vượt mức tốt nhất kỳ vọng từ "
+                          f"{trials} chiến lược không có năng lực: {dsr:.0%}"))
         if trial_sr_std is None:
             r.notes.append("Spread of Sharpe across trials not given: used the null approximation sqrt(1/(T−1)). "
                            "Pass --trial-sr-std (annualised) from your own trial log for a better estimate.")
@@ -379,7 +453,7 @@ def reported(est: float, lo: float, hi: float, unit: str = "", null: float = 0.0
     """A source's estimate with its interval: excludes the null? how wide relative to the estimate?"""
     if not lo <= est <= hi:
         raise ValueError("expected lo <= estimate <= hi")
-    r = Result("reported estimate + CI", est, (lo, hi), None, None, unit)
+    r = Result("reported estimate + CI", est, (lo, hi), None, None, unit, null=null)
     _verdict(r, null=null)
     width = hi - lo
     r.extra["ci_width"] = width
@@ -389,12 +463,30 @@ def reported(est: float, lo: float, hi: float, unit: str = "", null: float = 0.0
     return r
 
 
+def _pct(p: float) -> str:
+    """70.6% stays 70.6%: a sample size belongs to the exact rates it was computed for."""
+    return f"{p * 100:.4g}%"
+
+
+def _plan_text(n: str, a: str, b: str | None, d: float | None, power: float, alpha: float) -> dict[str, str]:
+    en_c = f"{power:.0%} power, two-sided α = {_pct(alpha)}, two independent groups"
+    vi_c = f"power {power:.0%}, mức ý nghĩa hai phía {_pct(alpha)}, hai nhóm độc lập".replace(".", ",")
+    if d is None:
+        return {"en": f"about {n} items per group to detect {a} vs {b} ({en_c})",
+                "vi": f"khoảng {n} mẫu mỗi nhóm để phát hiện {a.replace('.', ',')} so với {str(b).replace('.', ',')} ({vi_c})"}
+    pts = f"{d * 100:.1f}"
+    return {"en": f"with {n} per group and a base rate of {a}, the smallest detectable difference is about {pts} points ({en_c})",
+            "vi": f"với {n} mỗi nhóm và tỉ lệ nền {a.replace('.', ',')}, chênh lệch nhỏ nhất phát hiện được là khoảng "
+                  f"{pts.replace('.', ',')} điểm phần trăm ({vi_c})"}
+
+
 def mde(n: int, p_base: float, power: float = 0.8, alpha: float = 0.05) -> Result:
     """Smallest absolute difference in a proportion detectable with n items per arm (unpaired, two-sided)."""
     za, zb = Z.inv_cdf(1 - alpha / 2), Z.inv_cdf(power)
     d = (za + zb) * math.sqrt(2 * p_base * (1 - p_base) / n)
-    r = Result("minimum detectable difference (unpaired, 80% power)", d, None, None, n)
-    r.notes.append(f"With n = {n} per arm at a base rate of {p_base:.0%}, differences smaller than about "
+    r = Result(f"minimum detectable difference (unpaired, {power:.0%} power)", d, None, None, n)
+    r.said = _plan_text(f"n = {n}", f"{_pct(p_base)}", None, d, power, alpha)
+    r.notes.append(f"With n = {n} per arm at a base rate of {_pct(p_base)}, differences smaller than about "
                    f"{d * 100:.0f} points cannot be reliably detected. Paired designs need fewer items.")
     return r
 
@@ -404,7 +496,8 @@ def power_prop(p1: float, p2: float, power: float = 0.8, alpha: float = 0.05) ->
     pb = (p1 + p2) / 2
     n = (za * math.sqrt(2 * pb * (1 - pb)) + zb * math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / (p1 - p2) ** 2
     r = Result("sample size per arm (two independent proportions)", math.ceil(n), None, None, None)
-    r.notes.append(f"≈ {math.ceil(n)} items per arm to detect {p1:.0%} vs {p2:.0%} with {power:.0%} power at α = {alpha}.")
+    r.said = _plan_text(str(math.ceil(n)), _pct(p1), _pct(p2), None, power, alpha)
+    r.notes.append(f"≈ {math.ceil(n)} items per arm to detect {_pct(p1)} vs {_pct(p2)} with {power:.0%} power at α = {alpha}.")
     return r
 
 
@@ -581,11 +674,15 @@ def run_claim(c: dict[str, object]) -> Result:
     if t == "runs":
         return runs(Path(str(c["file"])), str(c["metric"]), str(c["group"]), str(c["treat"]), str(c["control"]),
                     str(c["pair"]) if c.get("pair") else None, int(c["planned"]) if c.get("planned") else None)  # type: ignore[arg-type]
+    if t == "mde":
+        return mde(int(c["n"]), float(c["p_base"]))  # type: ignore[arg-type]
+    if t == "power-prop":
+        return power_prop(float(c["p1"]), float(c["p2"]))  # type: ignore[arg-type]
     if t == "none":
         r = Result("no uncertainty available", verdict="UNQUANTIFIED")
         r.notes.append(str(c.get("why", "The source gives no sample size, variance or interval.")))
         return r
-    raise ValueError(f"unknown test '{t}' (prop | diff-prop | mcnemar | paired | seeds | sharpe | reported | none)")
+    raise ValueError(f"unknown test '{t}' (prop | diff-prop | mcnemar | paired | seeds | sharpe | reported | runs | mde | power-prop | none)")
 
 
 def run_claims(path: Path, alpha: float = 0.05) -> tuple[list[dict[str, object]], int]:
@@ -605,6 +702,8 @@ def run_claims(path: Path, alpha: float = 0.05) -> tuple[list[dict[str, object]]
         r.p_holm = pa
         if n_tests > 1 and r.verdict == "SUPPORTED" and pa is not None and pa >= alpha:
             r.verdict = "WEAK"
+            r.caveats.append((f"not significant after Holm correction for {n_tests} comparisons",
+                              f"không còn ý nghĩa thống kê sau hiệu chỉnh Holm cho {n_tests} phép so sánh"))
             r.notes.append(f"Significant alone (p = {r.p:.3f}) but not after Holm correction for {n_tests} "
                            f"comparisons (p = {pa:.3f}).")
         strong = str(c.get("wording", "")).lower() in STRONG_WORDS
@@ -683,6 +782,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps({"claims": rows, "overclaims": over}, ensure_ascii=False, indent=2))
             else:
                 print(claims_markdown(rows))
+                print("\nCopy these numbers; do not convert or round them again:")
+                for r in rows:
+                    if r["report_as"]:
+                        lang = "vi" if re.search(r"[ăđơưạ-ỹ]", str(r["text"]), re.I) else "en"
+                        print(f"- {r['id']}: {r['report_as'][lang]}")  # type: ignore[index]
                 for r in rows:
                     for n in r["notes"]:  # type: ignore[union-attr]
                         print(f"\n- {r['id']}: {n}")

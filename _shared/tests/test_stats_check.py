@@ -192,3 +192,37 @@ def test_selection_effect_calculators_match_textbook_values() -> None:
     assert sc.winners_curse(20, 2.19).estimate == pytest.approx(4.09, abs=0.01)
     with pytest.raises(ValueError):
         sc.ppv(1.2)
+
+
+# ---------------------------------------------------------------- report_as: text that can be pasted
+def test_report_as_is_scaled_and_rounded_once() -> None:
+    t = sc.report_as(sc.diff_prop(38, 50, 31, 50))
+    assert t["en"] == "38/50 vs 31/50: +14.0 points (95% CI −4.1 to +30.9, includes 0)"
+    assert t["vi"] == "38/50 so với 31/50: +14,0 điểm phần trăm (khoảng tin cậy 95%: −4,1 đến +30,9, chứa 0)"
+    assert sc.report_as(sc.reported(19, 2, 39, "%"))["en"] == "+19% (95% CI +2 to +39%, excludes 0)"
+    assert "excludes 1" in sc.report_as(sc.reported(1.3, 1.1, 1.6, null=1))["en"]
+
+
+def test_report_as_never_hides_which_side_of_zero_a_bound_is_on() -> None:
+    r = sc.Result("difference", 0.05, (0.0002, 0.0998), 0.049, 200, scale="points", verdict="SUPPORTED")
+    assert "+0.02 to +9.98" in sc.report_as(r)["en"]
+
+
+def test_corrections_travel_with_the_pasted_number(tmp_path: Path) -> None:
+    # McNemar: the Wald interval excludes 0 but the exact test does not reject
+    assert "not established" in sc.report_as(sc.mcnemar(10, 3, 50))["en"]
+    assert "200 trials" in sc.report_as(sc.sharpe(1.4, 1260, trials=200))["en"]
+    assert "not corrected" in sc.report_as(sc.sharpe(1.4, 1260))["en"]
+    f = tmp_path / "c.yaml"
+    rows = "\n".join(f"  - {{id: C{i}, text: t, test: diff-prop, k1: 380, n1: 500, k2: 345, n2: 500}}" for i in range(4))
+    f.write_text("claims:\n" + rows, encoding="utf-8")
+    out, _ = sc.run_claims(f)
+    assert all("Holm" in r["report_as"]["en"] for r in out)
+
+
+def test_sample_size_keeps_its_rates_power_and_alpha() -> None:
+    r = sc.power_prop(0.706, 0.791)
+    for text in (r.notes[0], r.said["en"]):
+        assert "70.6%" in text and "79.1%" in text and "80% power" in text
+    assert "mức ý nghĩa hai phía 5%" in r.said["vi"] and "70,6%" in r.said["vi"]
+    assert "13.9 points" in sc.mde(171, 0.7).said["en"]

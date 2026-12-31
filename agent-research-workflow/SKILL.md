@@ -13,10 +13,10 @@ An agent makes execution fast. It does not make a wrong result easier to notice:
 
 ## The research folder
 
-Everything lives in one folder per question, so that a later session or a reviewer can check the work without this conversation:
+Everything lives in one folder per question, so that a later session or a reviewer can check the work without this conversation. Run every command below from the project folder; `<skill-dir>` is the folder that holds this file:
 
 ```bash
-python scripts/research_gate.py init research/<slug> --title "<short title>"
+python <skill-dir>/scripts/research_gate.py init research/<slug> --title "<short title>"
 ```
 
 | File | Holds | Written at stage |
@@ -63,13 +63,13 @@ Not every project needs every stage. A question with a known method skips 2–3 
 This is the step that most protects the result, and the one most often skipped.
 
 1. Fill in `plan.md` from `assets/experiment-plan-template.md`: one change between the arms, everything else identical (data, epochs, tuning effort, selection split), the metric, the seeds and why that many, the environment, the stop condition.
-2. Size the experiment before running it: `python scripts/stats_check.py mde …` or `power-prop …` tells whether the planned number of items or seeds can detect the difference that matters. If it cannot, say so now — an experiment that cannot answer is not worth running as planned.
-3. Check the data: `python scripts/research_gate.py dupes train.csv test.csv --field <text column> --label <label column>` (tabular data: `--ignore <id column>` instead of `--field`). Duplicates across splits inflate the metric; record what you find in the plan before any run.
+2. Size the experiment before running it: `python <skill-dir>/scripts/stats_check.py mde …` or `power-prop …` tells whether the planned number of items or seeds can detect the difference that matters. If it cannot, say so now — an experiment that cannot answer is not worth running as planned.
+3. Check the data: `python <skill-dir>/scripts/research_gate.py dupes train.csv test.csv --field <text column> --label <label column>` (tabular data: `--ignore <id column>` instead of `--field`). Duplicates across splits inflate the metric; record what you find in the plan before any run.
 4. Write the decision rule. Default: paired differences by seed, 95% t interval; above 0 → supported, below 0 → counts against, includes 0 → inconclusive.
 5. Get G3, record it in `decisions.md`, then:
 
 ```bash
-python scripts/research_gate.py freeze research/<slug> --arms baseline,<treatment> --seeds 0-9 --metric <metric>
+python <skill-dir>/scripts/research_gate.py freeze research/<slug> --arms baseline,<treatment> --seeds 0-9 --metric <metric>
 ```
 
 After this the plan above `## Amendments` does not change. A discovery made midway is appended as a dated amendment with its reason; any analysis added because of it is **exploratory**.
@@ -80,7 +80,7 @@ After this the plan above `## Amendments` does not change. A discovery made midw
 - Log each run as it finishes — do not type results into a table later:
 
 ```bash
-python scripts/research_gate.py log research/<slug> --arm baseline --seed 0 --metric test_acc=0.871 --command "python train.py --seed 0"
+python <skill-dir>/scripts/research_gate.py log research/<slug> --arm baseline --seed 0 --metric test_acc=0.871 --command "python train.py --seed 0"
 ```
 
 - A failed or ugly run is logged with `--note`, not dropped. A rerun, an extra variant or an extra metric goes in with `--exploratory`.
@@ -91,19 +91,19 @@ python scripts/research_gate.py log research/<slug> --arm baseline --seed 0 --me
 ### Stage 6 in detail: analysis
 
 ```bash
-python scripts/research_gate.py check research/<slug> --stage execution      # all planned runs present?
-python scripts/stats_check.py runs research/<slug>/runs.jsonl --metric <metric> --group arm \
+python <skill-dir>/scripts/research_gate.py check research/<slug> --stage execution      # all planned runs present?
+python <skill-dir>/scripts/stats_check.py runs research/<slug>/runs.jsonl --metric <metric> --group arm \
     --treat <treatment> --control baseline --pair seed --planned <N> > research/<slug>/analysis.md
 ```
 
-The output's `decision` field is the verdict of the pre-written rule; its `verdict` and `wording` fields say how strongly the sentence may be worded. Report the decision in the rule's words. "Inconclusive" is a result: it means this experiment cannot tell the arms apart, not that there is no effect. If many variants were tried, add `stats_check.py fwer N` and `winners-curse N --sd …` and state what luck alone would produce.
+The output's `decision` field is the verdict of the pre-written rule; its `verdict` and `wording` fields say how strongly the sentence may be worded. Report the decision in the rule's words. Copy the estimate and interval from its `report_as` field as printed. "Inconclusive" is a result: it means this experiment cannot tell the arms apart, not that there is no effect. If many variants were tried, add `stats_check.py fwer N` and `winners-curse N --sd …` and state what luck alone would produce.
 
 ### Stages 7–8: report and review
 
 Write `report.md` from `assets/research-report-template.md`. The report is for a reader who wants the answer: lead with the verdict in plain words, keep the body short (about one page before the per-run table), and leave process detail — gate output, file lists, how the folder is organised — in the folder, not in the prose. Then:
 
 ```bash
-python scripts/research_gate.py check research/<slug> --stage all
+python <skill-dir>/scripts/research_gate.py check research/<slug> --stage all
 ```
 
 Fix every HIGH finding; resolve or explain each MEDIUM one. For the review, give a fresh reader the plan, the code, the log and the report and ask for **defects, not a grade** (`references/reader-test.md`). The report says plainly whether a person has reviewed it.

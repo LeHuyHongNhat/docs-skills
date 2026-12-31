@@ -83,23 +83,20 @@ Read `references/presentation-and-charts.md` when the document compares options 
 - Benchmark or performance claims in READMEs/ADRs: follow `references/research-rigor.md` §4 (systems benchmarks: same hardware/load, percentiles, repeated runs, versions) and report spread with `scripts/stats_check.py seeds`.
 - User asks for an artifact / web page → render `--to html` (and publish it if your environment has an artifact/page publishing tool).
 
-### Export formats & visual check
+### Export & visual check
 
-Markdown is the source. When the user needs PDF/DOCX/XLSX/HTML (sending to an approver/client, printing, "a Word file", "Excel to filter"), or says the document will be shared, read `references/visual-style.md` and then render:
+Markdown is the source. If the user names no format, deliver only the `.md` and say in one line that PDF/DOCX/XLSX/HTML export is available. When they name a format, will read on a phone, or will share the document (approver, client, printing), read `references/visual-style.md` first: it says which format fits, when to use `--page mobile`, and what to look for in the page images. Then:
 ```bash
 python <skill-dir>/scripts/render_doc.py <file.md> --to pdf,docx,xlsx --out-dir <output dir> --qa
 ```
-If the user says they will read on a phone/mobile → add `--page mobile` (narrow page, tables become cards); if a print version is also needed, render an A4 version as well. Review the warnings and the page images in `qa.preview_pages` (at least the first page, the page with the largest table, and the page with a diagram); fix the `.md` and re-render if a table overflows, a diagram does not show, or diacritics are broken. Do not say a format was "exported" if the script reports it skipped it. If the user does not mention a format → deliver only the `.md` and mention in one line that it can be exported to PDF/DOCX/XLSX.
-
+Read the warnings, look at the images in `qa.preview_pages`, fix the `.md` and render again until both are clean. Say a format was exported only if the script produced it.
 
 ## Resources
 
-- `scripts/scan_repo.py` — repo inventory with file:line (md or `--format json`).
-- `scripts/lint_doc.py` — vague-wording linter.
-- `references/code-doc-templates.md` — templates for README, API reference, architecture, ADR, runbook, module doc.
-- `references/writing-standards.md` — shared writing standard (including §7b proportional length).
-- `scripts/render_doc.py` + `assets/` + `references/visual-style.md` — designed PDF/DOCX/XLSX export and visual QA.
-- `references/presentation-and-charts.md` + `scripts/charts.py` — when to chart, chart chooser, takeaway titles, comparison layouts (KPI tiles, side-by-side, ✓ ✗ ◐ tables), validated colour palette.
-- `references/research-rigor.md` + `scripts/stats_check.py` — rules and statistics for claims made from data (CIs, paired tests, seeds, Sharpe, overclaim flags).
-- `references/reader-test.md` — optional final check for documents read by people outside the conversation: a reader with only the document answers 5–8 questions; fix what they get wrong.
-- `references/agent-assisted-research.md` — when the document reports work an agent helped produce: what evidence must exist (plan, run log, checked citations), failure modes to look for, responsibility and disclosure.
+Read a file when the step above calls for it, not in advance.
+
+- Writing: `references/writing-standards.md`, `references/code-doc-templates.md`; `scripts/scan_repo.py` (`--format json` for further processing) and `scripts/lint_doc.py`.
+- Numbers and charts: `references/presentation-and-charts.md` with `scripts/charts.py`; `references/research-rigor.md` with `scripts/stats_check.py`.
+- Export: `references/visual-style.md` with `scripts/render_doc.py` and `assets/`.
+- Readers outside the conversation: `references/reader-test.md`.
+- Documents that report work an agent helped produce: `references/agent-assisted-research.md` (which evidence must exist, failure modes, disclosure).

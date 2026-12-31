@@ -140,6 +140,7 @@ A longer document is not a more professional one. Readers have to wade through t
   | 1 page of meeting notes | ≤ 3,000–4,000 words |
   | Multiple sources / large system | as needed, but every section must carry new information |
 
+  Check it with `lint_doc.py --max-words N`, which names the longest sections; do not estimate the length by eye.
   Over the target → cut first: duplicate ACs, fragmented minor open questions (merge them), long proposal sections, repeated explanations.
 - Add a modal-verb convention section (RFC 2119), a Glossary or a traceability matrix only when the document is an SRS / large specification or has terms that are genuinely easy to misread. Do not define obvious words.
 - Do not repeat the same content in two sections (e.g. risks repeated under "design decisions").
@@ -147,7 +148,7 @@ A longer document is not a more professional one. Readers have to wade through t
 
 ## 8. Self-check checklist before hand-off
 
-- [ ] Run `python scripts/lint_doc.py <file>` — no `high` findings remain; every remaining `medium` finding has a reason to keep it.
+- [ ] Run `python <skill-dir>/scripts/lint_doc.py <file> --max-words <target from 7b>` — no `high` findings remain; every remaining `medium` finding has a reason to keep it.
 - [ ] Every requirement has a unique ID and uses the correct modal verb (MUST / MUST NOT / SHOULD / MAY — phải / không được / nên / được phép).
 - [ ] Every number has a unit; every threshold has an explicit boundary (≥ / >).
 - [ ] No passive sentences without an agent in the behaviour specification.

@@ -91,23 +91,20 @@ ERD, sequence, wireframe and state machine have their own structures — see `re
 
 Diagrams rarely contain numbers, so charts are rarely needed: do not chart invented volumes. Use `references/presentation-and-charts.md` for (a) a `::: {.kpis}` summary of the inventory (steps, branches, issues found) at the top of long documents, (b) a comparison table or `::: {.compare}` block when the user provides two versions of a diagram (as-is vs to-be), and (c) charts only when the image itself shows numbers (e.g. a dashboard screenshot). User asks for an artifact / web page → render `--to html`.
 
-## Export formats & visual check
+## Export & visual check
 
-Markdown is the source. When the user needs PDF/DOCX/XLSX/HTML (sending to an approver/client, printing, "a Word file", "Excel to filter"), or says the document will be shared, read `references/visual-style.md` and then render:
+Markdown is the source. If the user names no format, deliver only the `.md` and say in one line that PDF/DOCX/XLSX/HTML export is available. When they name a format, will read on a phone, or will share the document (approver, client, printing), read `references/visual-style.md` first: it says which format fits, when to use `--page mobile`, and what to look for in the page images. Then:
 ```bash
 python <skill-dir>/scripts/render_doc.py <file.md> --to pdf,docx,xlsx --out-dir <output dir> --qa
 ```
-If the user says they will read it on a phone/mobile → add `--page mobile` (narrow page, tables become cards); if they also need a printed copy, render an additional A4 version. Review the warnings and the page images in `qa.preview_pages` (at least the first page, the page with the largest table, the page with a diagram); fix the `.md` and re-render if a table overflows, a diagram does not show, or diacritics are broken. Do not say a format has been "exported" if the script reports it skipped that format. If the user does not mention a format → deliver only the `.md` and mention in one line that PDF/DOCX/XLSX export is available.
+Read the warnings, look at the images in `qa.preview_pages`, fix the `.md` and render again until both are clean. Say a format was exported only if the script produced it.
 
 ## Resources
 
-- `references/diagram-types.md` — extraction checklist + output structure for each diagram type.
-- `references/writing-standards.md` — shared writing standard.
-- `scripts/zoom_tiles.py` — crops + zooms images to read small text.
-- `scripts/check_diagram.py` — checks the inventory (missing branches, dead-end nodes, wrong FKs...) and generates the round-trip Mermaid.
-- `scripts/lint_doc.py` — vague-wording linter.
-- `scripts/render_doc.py` + `assets/` + `references/visual-style.md` — designed PDF/DOCX/XLSX export with visual QA (data dictionary → XLSX, one sheet per table).
-- `references/presentation-and-charts.md` + `scripts/charts.py` — when to chart, chart chooser, takeaway titles, comparison layouts (KPI tiles, side-by-side, ✓ ✗ ◐ tables), validated colour palette.
-- `references/research-rigor.md` + `scripts/stats_check.py` — only when the image is a chart/dashboard with numbers and the document draws conclusions from them.
-- `references/reader-test.md` — optional final check for documents read by people outside the conversation: a reader with only the document answers 5–8 questions; fix what they get wrong.
-- `references/agent-assisted-research.md` — when the document reports work an agent helped produce: what evidence must exist (plan, run log, checked citations), failure modes to look for, responsibility and disclosure.
+Read a file when the step above calls for it, not in advance.
+
+- Extraction: `references/diagram-types.md`; `scripts/zoom_tiles.py`, `scripts/check_diagram.py`.
+- Writing: `references/writing-standards.md`; `scripts/lint_doc.py`.
+- Only when the image itself shows numbers: `references/presentation-and-charts.md` with `scripts/charts.py`; `references/research-rigor.md` with `scripts/stats_check.py`.
+- Export: `references/visual-style.md` with `scripts/render_doc.py` and `assets/` (data dictionary → XLSX, one sheet per table).
+- Readers outside the conversation: `references/reader-test.md`.

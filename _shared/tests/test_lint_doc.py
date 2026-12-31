@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from lint_doc import lint_text, main  # noqa: E402
+from lint_doc import length_finding, lint_text, main  # noqa: E402
 
 
 def rules(text: str) -> list[tuple[str, str, str]]:
@@ -161,3 +161,10 @@ def test_english_gaps_found_in_smoke_run() -> None:
 def test_confidence_interval_is_a_term_not_a_vague_word() -> None:
     assert not [x for x in rules("Chênh lệch 14 điểm, khoảng tin cậy 95% từ -4 đến +31. Khoảng này chứa 0.") if x[0] == "R04"]
     assert ("R04", "medium", "khoảng") in rules("Hệ thống xử lý khoảng 100 đơn mỗi ngày.")
+
+
+def test_length_target_names_the_longest_section() -> None:
+    raw = "# T\n\n## Short\n\none two\n\n## Long\n\n" + "word " * 50 + "\n\n```\n" + "code " * 500 + "\n```\n"
+    f = length_finding(raw, 30)
+    assert f is not None and f.rule == "LEN" and "Longest sections: Long" in f.message
+    assert length_finding(raw, 100) is None  # code blocks do not count
